@@ -60,13 +60,17 @@ export default function CertificationsIndex({
         defaultValues: {
             customer_id: customers[0]?.id ?? 0,
             scheme: 'BIS',
-            subtype: '',
+            subtype: 'CRS',
             product: '',
             stage: 'documents',
             owner_id: auth.user?.id ?? people[0]?.id ?? 1,
         },
     });
     const chosen = form.watch('scheme');
+    const subtype = form.watch('subtype') ?? '';
+    const serviceLists = catalog.service_documents[chosen] ?? {};
+    const subtypes = Object.keys(serviceLists).filter((key) => key !== '*');
+    const documentList = serviceLists[subtype] ?? serviceLists['*'] ?? [];
 
     return (
         <>
@@ -162,7 +166,26 @@ export default function CertificationsIndex({
                         <Field label="Scheme">
                             <select
                                 className={controlClass}
-                                {...form.register('scheme')}
+                                value={chosen}
+                                onChange={(event) => {
+                                    const next = event.target.value;
+                                    const lists =
+                                        catalog.service_documents[next] ?? {};
+                                    const nextSubtype =
+                                        Object.keys(lists).find(
+                                            (key) => key !== '*',
+                                        ) ?? '';
+                                    const nextStages =
+                                        catalog.cert_schemes[next]?.stages ??
+                                        {};
+                                    form.setValue('scheme', next);
+                                    form.setValue('subtype', nextSubtype);
+                                    form.setValue(
+                                        'stage',
+                                        Object.keys(nextStages)[0] ??
+                                            'documents',
+                                    );
+                                }}
                             >
                                 {Object.entries(catalog.cert_schemes).map(
                                     ([key, item]) => (
@@ -173,11 +196,25 @@ export default function CertificationsIndex({
                                 )}
                             </select>
                         </Field>
-                        <Field label="Subtype">
-                            <Input
-                                {...form.register('subtype')}
-                                placeholder="CRS, ETA, Plastic..."
-                            />
+                        <Field label="Service">
+                            <select
+                                className={controlClass}
+                                value={subtype}
+                                onChange={(event) =>
+                                    form.setValue('subtype', event.target.value)
+                                }
+                            >
+                                {subtypes.map((key) => (
+                                    <option key={key} value={key}>
+                                        {key}
+                                    </option>
+                                ))}
+                            </select>
+                            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                                {documentList.map((name) => (
+                                    <li key={name}>{name}</li>
+                                ))}
+                            </ul>
                         </Field>
                         <Field
                             label="Product"

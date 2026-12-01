@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
  * @property string $code
  * @property int $customer_id
  * @property int|null $project_id
+ * @property int|null $certification_id
  * @property string $title
  * @property string $status
  * @property string|null $category
@@ -21,7 +22,7 @@ use Illuminate\Support\Carbon;
 class DocumentRequest extends Model
 {
     protected $fillable = [
-        'code', 'customer_id', 'project_id', 'title', 'status', 'category', 'due_on', 'notes',
+        'code', 'customer_id', 'project_id', 'certification_id', 'title', 'status', 'category', 'due_on', 'notes',
     ];
 
     /**
@@ -48,6 +49,14 @@ class DocumentRequest extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * @return BelongsTo<Certification, $this>
+     */
+    public function certification(): BelongsTo
+    {
+        return $this->belongsTo(Certification::class);
     }
 
     /**

@@ -65,6 +65,8 @@ type Customer = {
         code: string;
         title: string;
         status: string;
+        category: string | null;
+        certification_id: number | null;
     }[];
     certifications: {
         id: number;
@@ -468,9 +470,11 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                         <WorkList
                             title="Document requests"
                             rows={customer.document_requests.map((request) => ({
-                                href: '/documents',
+                                href: request.certification_id
+                                    ? `/certifications/${request.certification_id}`
+                                    : '/documents',
                                 title: request.title,
-                                meta: request.code,
+                                meta: request.category ?? request.code,
                                 status: request.status,
                             }))}
                         />

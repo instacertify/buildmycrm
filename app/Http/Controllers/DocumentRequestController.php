@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesModules;
+use App\Models\Certification;
 use App\Models\Customer;
 use App\Models\DocumentRequest;
 use App\Models\DocumentRequestItem;
@@ -12,6 +13,7 @@ use App\Support\Catalog;
 use App\Support\Sequences;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,11 +27,16 @@ class DocumentRequestController extends Controller
 
         return Inertia::render('documents/index', [
             'requests' => DocumentRequest::query()
-                ->with(['customer:id,brand_name', 'project:id,code', 'items'])
+                ->with(['customer:id,brand_name', 'project:id,code', 'certification:id,code,scheme,subtype', 'items'])
                 ->latest()
                 ->get(),
             'customers' => Customer::query()->orderBy('brand_name')->get(['id', 'brand_name']),
             'projects' => Project::query()->orderBy('code')->get(['id', 'code', 'name', 'customer_id']),
+            'certifications' => Certification::query()
+                ->select(['id', 'code', 'customer_id', 'scheme', 'subtype', 'product'])
+                ->withExists('documentRequest')
+                ->orderBy('code')
+                ->get(),
         ]);
     }
 
@@ -39,6 +46,7 @@ class DocumentRequestController extends Controller
         $data = $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],
             'project_id' => ['nullable', 'exists:projects,id'],
+            'certification_id' => ['nullable', 'exists:certifications,id'],
             'title' => ['required', 'string', 'max:180'],
             'category' => ['nullable', 'string', 'max:80'],
             'due_on' => ['nullable', 'date'],
@@ -47,10 +55,31 @@ class DocumentRequestController extends Controller
             'items.*' => ['required', 'string', 'max:180'],
         ]);
 
+        $certificationId = $data['certification_id'] ?? null;
+        $certification = is_numeric($certificationId) ? Certification::query()->find((int) $certificationId) : null;
+
+        if ($certification instanceof Certification) {
+            if ($certification->customer_id !== (int) $data['customer_id']) {
+                throw ValidationException::withMessages([
+                    'certification_id' => 'The certification has to belong to this customer.',
+                ]);
+            }
+
+            if (DocumentRequest::query()->where('certification_id', $certification->id)->exists()) {
+                $this->toast('This certification already has its document list on the customer.');
+
+                return back();
+            }
+
+            $data['project_id'] = $data['project_id'] ?? $certification->project_id;
+            $data['category'] = $data['category'] ?? trim($certification->scheme.' '.($certification->subtype ?? ''));
+        }
+
         $record = DocumentRequest::query()->create([
             'code' => Sequences::next('DR', DocumentRequest::class, 'code'),
             'customer_id' => $data['customer_id'],
             'project_id' => $data['project_id'] ?? null,
+            'certification_id' => $certification instanceof Certification ? $certification->id : null,
             'title' => $data['title'],
             'status' => 'draft',
             'category' => $data['category'] ?? null,

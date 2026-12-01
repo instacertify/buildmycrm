@@ -61,6 +61,7 @@ class HandleInertiaRequests extends Middleware
                 'invoice_statuses' => Catalog::map('invoice_statuses'),
                 'payment_methods' => Catalog::map('payment_methods'),
                 'cert_schemes' => Catalog::certSchemes(),
+                'service_documents' => Catalog::serviceDocuments(),
                 'knowledge_categories' => Catalog::knowledgeCategories(),
                 'roles' => Catalog::map('roles'),
             ],

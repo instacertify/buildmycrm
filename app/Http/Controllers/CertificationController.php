@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\ActivityLogger;
 use App\Support\Catalog;
 use App\Support\Sequences;
+use App\Support\ServiceDocuments;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,7 @@ class CertificationController extends Controller
         $data['code'] = Sequences::next('CER', Certification::class, 'code');
         $certification = Certification::query()->create($data);
         $this->writeSteps($certification);
+        ServiceDocuments::openFor($certification);
         ActivityLogger::log((int) $certification->customer_id, 'certification', $certification->scheme.' file '.$certification->code.' opened.', $certification);
         $this->toast('Certification file opened.');
 
@@ -52,7 +54,13 @@ class CertificationController extends Controller
     public function show(Certification $certification): Response
     {
         $this->authorizeModule('certifications');
-        $certification->load(['customer:id,brand_name,code', 'project:id,code,name', 'owner:id,name,title', 'steps']);
+        $certification->load([
+            'customer:id,brand_name,code',
+            'project:id,code,name',
+            'owner:id,name,title',
+            'steps',
+            'documentRequest.items',
+        ]);
 
         return Inertia::render('certifications/show', [
             'certification' => $certification,

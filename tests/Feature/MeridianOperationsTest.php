@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Certification;
 use App\Models\Customer;
+use App\Models\DocumentRequest;
 use App\Models\DocumentRequestItem;
 use App\Models\DriveNode;
 use App\Models\Invoice;
@@ -761,5 +763,88 @@ class MeridianOperationsTest extends TestCase
             ->where('categories.0.name', 'Pump testing')
             ->missing('categories.0.hourly_rate'));
         $this->assertStringNotContainsString('97531', $quotePage->getContent() ?: '');
+    }
+
+    public function test_each_certification_keeps_its_own_document_list_on_the_customer(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-077',
+            'legal_name' => 'Harbor Appliances Private Limited',
+            'brand_name' => 'Harbor',
+            'status' => 'active',
+            'city' => 'Pune',
+        ]);
+        $other = Customer::query()->create([
+            'code' => 'CUS-26-078',
+            'legal_name' => 'Other Mills Private Limited',
+            'brand_name' => 'Other Mills',
+            'status' => 'active',
+            'city' => 'Pune',
+        ]);
+
+        $this->actingAs($director)->post(route('certifications.store'), [
+            'customer_id' => $customer->id,
+            'scheme' => 'BIS',
+            'subtype' => 'CRS',
+            'product' => 'Adapter',
+            'stage' => 'documents',
+            'owner_id' => $director->id,
+        ])->assertRedirect();
+
+        $this->actingAs($director)->post(route('certifications.store'), [
+            'customer_id' => $customer->id,
+            'scheme' => 'BIS',
+            'subtype' => 'ISI',
+            'product' => 'Mixer',
+            'stage' => 'documents',
+            'owner_id' => $director->id,
+        ])->assertRedirect();
+
+        $crs = Certification::query()->where('subtype', 'CRS')->firstOrFail();
+        $isi = Certification::query()->where('subtype', 'ISI')->firstOrFail();
+        $crsRequest = DocumentRequest::query()->where('certification_id', $crs->id)->firstOrFail();
+        $isiRequest = DocumentRequest::query()->where('certification_id', $isi->id)->firstOrFail();
+
+        $this->assertSame($customer->id, $crsRequest->customer_id);
+        $this->assertSame($customer->id, $isiRequest->customer_id);
+        $this->assertTrue($crsRequest->items()->where('name', 'Test report from a BIS-recognised laboratory')->exists());
+        $this->assertFalse($crsRequest->items()->where('name', 'Factory layout plan')->exists());
+        $this->assertTrue($isiRequest->items()->where('name', 'Factory layout plan')->exists());
+        $this->assertFalse($isiRequest->items()->where('name', 'Test report from a BIS-recognised laboratory')->exists());
+
+        $item = $crsRequest->items()->firstOrFail();
+        $this->actingAs($director)->patch(route('documents.items.update', $item), ['received' => true])->assertRedirect();
+        $this->assertTrue($item->fresh()?->received);
+        $this->assertSame(0, $isiRequest->items()->where('received', true)->count());
+
+        $this->actingAs($director)->get(route('certifications.show', $crs))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('certification.document_request.customer_id', $customer->id)
+                ->has('certification.document_request.items', 9)
+                ->where('certification.document_request.items.8.name', 'Test report from a BIS-recognised laboratory'));
+
+        $this->actingAs($director)->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('customer.document_requests', 2)
+                ->where('customer.document_requests.0.customer_id', $customer->id));
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $other->id,
+            'certification_id' => $crs->id,
+            'title' => 'Wrong customer',
+            'items' => ['GST certificate'],
+        ])->assertSessionHasErrors('certification_id');
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $customer->id,
+            'certification_id' => $crs->id,
+            'title' => 'Second list',
+            'items' => ['GST certificate'],
+        ])->assertRedirect();
+
+        $this->assertSame(1, DocumentRequest::query()->where('certification_id', $crs->id)->count());
     }
 }

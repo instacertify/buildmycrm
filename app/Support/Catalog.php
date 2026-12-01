@@ -65,6 +65,69 @@ class Catalog
     }
 
     /**
+     * Document names for each service, then each subtype. The star key is the list used when the subtype is not one of the named services.
+     *
+     * @return array<string, array<string, list<string>>>
+     */
+    public static function serviceDocuments(): array
+    {
+        $value = config('meridian.cert_schemes');
+
+        if (! is_array($value)) {
+            return [];
+        }
+
+        $documents = [];
+
+        foreach ($value as $scheme => $definition) {
+            if (! is_string($scheme) || ! is_array($definition) || ! isset($definition['documents']) || ! is_array($definition['documents'])) {
+                continue;
+            }
+
+            $groups = [];
+
+            foreach ($definition['documents'] as $subtype => $names) {
+                if (! is_string($subtype) || ! is_array($names)) {
+                    continue;
+                }
+
+                $lines = [];
+
+                foreach ($names as $name) {
+                    if (is_string($name) && trim($name) !== '') {
+                        $lines[] = trim($name);
+                    }
+                }
+
+                $groups[$subtype] = $lines;
+            }
+
+            $documents[$scheme] = $groups;
+        }
+
+        return $documents;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function documentsFor(string $scheme, ?string $subtype): array
+    {
+        $groups = self::serviceDocuments()[$scheme] ?? [];
+        $subtype = trim((string) $subtype);
+
+        if ($subtype !== '') {
+            foreach ($groups as $key => $names) {
+                if ($key !== '*' && strcasecmp($key, $subtype) === 0) {
+                    return $names;
+                }
+            }
+        }
+
+        return $groups['*'] ?? [];
+    }
+
+    /**
      * @return list<string>
      */
     public static function driveFolders(): array

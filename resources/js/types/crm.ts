@@ -43,6 +43,7 @@ export type Catalog = {
         string,
         { label: string; stages: Record<string, string> }
     >;
+    service_documents: Record<string, Record<string, string[]>>;
     knowledge_categories: string[];
     roles: Record<string, string>;
 };

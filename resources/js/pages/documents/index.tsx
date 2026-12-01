@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
@@ -19,24 +19,65 @@ type RequestRow = {
     category: string | null;
     due_on: string | null;
     notes: string | null;
-    customer?: { brand_name: string } | null;
+    customer?: { id: number; brand_name: string } | null;
     project?: { code: string } | null;
+    certification?: {
+        id: number;
+        code: string;
+        scheme: string;
+        subtype: string | null;
+    } | null;
     items: Item[];
 };
+type CertificationOption = {
+    id: number;
+    code: string;
+    customer_id: number;
+    scheme: string;
+    subtype: string | null;
+    product: string;
+    document_request_exists: boolean;
+};
+
+function linesFor(
+    documents: Record<string, Record<string, string[]>>,
+    scheme: string,
+    subtype: string,
+): string {
+    const group = documents[scheme] ?? {};
+
+    return (group[subtype] ?? group['*'] ?? []).join('\n');
+}
 
 export default function DocumentsIndex({
     requests,
     customers,
     projects,
+    certifications,
 }: {
     requests: RequestRow[];
     customers: { id: number; brand_name: string }[];
     projects: { id: number; code: string; name: string; customer_id: number }[];
+    certifications: CertificationOption[];
 }) {
     const { catalog } = usePage().props;
     const can = useCan('customers');
+    const [customerId, setCustomerId] = useState(
+        String(customers[0]?.id ?? ''),
+    );
+    const [scheme, setScheme] = useState('BIS');
+    const [subtype, setSubtype] = useState('CRS');
+    const [certificationId, setCertificationId] = useState('');
     const [checklist, setChecklist] = useState(
-        'GST certificate\nPAN\nBrand authorisation\nProduct photographs',
+        linesFor(catalog.service_documents, 'BIS', 'CRS'),
+    );
+    const subtypes = Object.keys(
+        catalog.service_documents[scheme] ?? {},
+    ).filter((key) => key !== '*');
+    const openCertifications = certifications.filter(
+        (file) =>
+            String(file.customer_id) === customerId &&
+            !file.document_request_exists,
     );
 
     function create(event: FormEvent<HTMLFormElement>) {
@@ -47,10 +88,11 @@ export default function DocumentsIndex({
             .map((line) => line.trim())
             .filter((line) => line !== '');
         router.post('/documents', {
-            customer_id: data.get('customer_id'),
+            customer_id: customerId,
             project_id: data.get('project_id') || null,
+            certification_id: certificationId || null,
             title: data.get('title'),
-            category: data.get('category') || null,
+            category: `${scheme} ${subtype}`.trim(),
             due_on: data.get('due_on') || null,
             notes: data.get('notes') || null,
             items,
@@ -63,7 +105,7 @@ export default function DocumentsIndex({
             <Page
                 eyebrow="Customers"
                 title="Document requests"
-                description="Ask a customer for the file a scheme needs, then tick each document as it arrives."
+                description="Each request stays on the customer. A certification carries the document list for the service that customer opted for."
             >
                 <div className="grid gap-3">
                     {requests.map((request) => {
@@ -85,11 +127,24 @@ export default function DocumentsIndex({
                                             {request.title}
                                         </h2>
                                         <p className="text-xs text-muted-foreground">
-                                            {request.customer?.brand_name ??
-                                                '—'}
-                                            {request.category
-                                                ? ` · ${request.category}`
-                                                : ''}
+                                            {request.customer ? (
+                                                <Link
+                                                    href={`/customers/${request.customer.id}`}
+                                                    className="underline"
+                                                >
+                                                    {
+                                                        request.customer
+                                                            .brand_name
+                                                    }
+                                                </Link>
+                                            ) : (
+                                                '—'
+                                            )}
+                                            {request.certification
+                                                ? ` · ${request.certification.scheme}${request.certification.subtype ? ` ${request.certification.subtype}` : ''}`
+                                                : request.category
+                                                  ? ` · ${request.category}`
+                                                  : ''}
                                             {request.due_on
                                                 ? ` · due ${formatDate(request.due_on)}`
                                                 : ''}
@@ -153,6 +208,11 @@ export default function DocumentsIndex({
                                     name="customer_id"
                                     className={controlClass}
                                     required
+                                    value={customerId}
+                                    onChange={(event) => {
+                                        setCustomerId(event.target.value);
+                                        setCertificationId('');
+                                    }}
                                 >
                                     {customers.map((customer) => (
                                         <option
@@ -164,20 +224,115 @@ export default function DocumentsIndex({
                                     ))}
                                 </select>
                             </Field>
+                            <Field label="Certification">
+                                <select
+                                    className={controlClass}
+                                    value={certificationId}
+                                    onChange={(event) => {
+                                        const next = event.target.value;
+                                        setCertificationId(next);
+                                        const file = certifications.find(
+                                            (item) => String(item.id) === next,
+                                        );
+                                        if (!file) {
+                                            return;
+                                        }
+                                        setScheme(file.scheme);
+                                        setSubtype(file.subtype ?? '');
+                                        setChecklist(
+                                            linesFor(
+                                                catalog.service_documents,
+                                                file.scheme,
+                                                file.subtype ?? '',
+                                            ),
+                                        );
+                                    }}
+                                >
+                                    <option value="">
+                                        Not tied to a file yet
+                                    </option>
+                                    {openCertifications.map((file) => (
+                                        <option key={file.id} value={file.id}>
+                                            {file.code} · {file.scheme}{' '}
+                                            {file.subtype} · {file.product}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Service">
+                                <select
+                                    className={controlClass}
+                                    value={scheme}
+                                    onChange={(event) => {
+                                        const next = event.target.value;
+                                        const nextSubtype =
+                                            Object.keys(
+                                                catalog.service_documents[
+                                                    next
+                                                ] ?? {},
+                                            ).find((key) => key !== '*') ?? '';
+                                        setScheme(next);
+                                        setSubtype(nextSubtype);
+                                        setChecklist(
+                                            linesFor(
+                                                catalog.service_documents,
+                                                next,
+                                                nextSubtype,
+                                            ),
+                                        );
+                                    }}
+                                >
+                                    {Object.entries(catalog.cert_schemes).map(
+                                        ([key, item]) => (
+                                            <option key={key} value={key}>
+                                                {item.label}
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            </Field>
+                            <Field label="Kind">
+                                <select
+                                    className={controlClass}
+                                    value={subtype}
+                                    onChange={(event) => {
+                                        setSubtype(event.target.value);
+                                        setChecklist(
+                                            linesFor(
+                                                catalog.service_documents,
+                                                scheme,
+                                                event.target.value,
+                                            ),
+                                        );
+                                    }}
+                                >
+                                    {subtypes.map((key) => (
+                                        <option key={key} value={key}>
+                                            {key}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
                             <Field label="Project">
                                 <select
                                     name="project_id"
                                     className={controlClass}
                                 >
                                     <option value="">None</option>
-                                    {projects.map((project) => (
-                                        <option
-                                            key={project.id}
-                                            value={project.id}
-                                        >
-                                            {project.code} · {project.name}
-                                        </option>
-                                    ))}
+                                    {projects
+                                        .filter(
+                                            (project) =>
+                                                String(project.customer_id) ===
+                                                customerId,
+                                        )
+                                        .map((project) => (
+                                            <option
+                                                key={project.id}
+                                                value={project.id}
+                                            >
+                                                {project.code} · {project.name}
+                                            </option>
+                                        ))}
                                 </select>
                             </Field>
                             <Field label="Title">
@@ -186,13 +341,6 @@ export default function DocumentsIndex({
                                     className={controlClass}
                                     required
                                     placeholder="BIS ISI documents"
-                                />
-                            </Field>
-                            <Field label="Category">
-                                <input
-                                    name="category"
-                                    className={controlClass}
-                                    placeholder="BIS"
                                 />
                             </Field>
                             <Field label="Due">

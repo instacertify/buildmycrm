@@ -5,6 +5,13 @@ import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Step = { id: number; title: string; done: boolean; stage_key: string };
+type DocumentItem = { id: number; name: string; received: boolean };
+type DocumentList = {
+    id: number;
+    code: string;
+    status: string;
+    items: DocumentItem[];
+};
 type Cert = {
     id: number;
     code: string;
@@ -23,6 +30,7 @@ type Cert = {
     customer?: { id: number; brand_name: string } | null;
     owner?: { name: string } | null;
     steps: Step[];
+    document_request?: DocumentList | null;
 };
 
 export default function CertificationShow({
@@ -34,6 +42,7 @@ export default function CertificationShow({
     const { catalog } = usePage().props;
     const can = useCan('certifications');
     const stages = catalog.cert_schemes[certification.scheme]?.stages ?? {};
+    const documents = certification.document_request;
 
     return (
         <>
@@ -55,38 +64,100 @@ export default function CertificationShow({
                 }
             >
                 <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-                    <Panel className="p-4">
-                        <p className="text-sm font-medium">Workflow</p>
-                        <div className="mt-4 space-y-2">
-                            {certification.steps.map((step) => (
-                                <label
-                                    key={step.id}
-                                    className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm"
-                                >
-                                    <span
-                                        className={
-                                            step.done
-                                                ? 'text-muted-foreground line-through'
-                                                : ''
-                                        }
+                    <div className="space-y-4">
+                        <Panel className="p-4">
+                            <p className="text-sm font-medium">Workflow</p>
+                            <div className="mt-4 space-y-2">
+                                {certification.steps.map((step) => (
+                                    <label
+                                        key={step.id}
+                                        className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm"
                                     >
-                                        {step.title}
-                                    </span>
-                                    <input
-                                        type="checkbox"
-                                        checked={step.done}
-                                        disabled={!can.write}
-                                        onChange={(event) =>
-                                            router.patch(
-                                                `/certification-steps/${step.id}`,
-                                                { done: event.target.checked },
-                                            )
-                                        }
+                                        <span
+                                            className={
+                                                step.done
+                                                    ? 'text-muted-foreground line-through'
+                                                    : ''
+                                            }
+                                        >
+                                            {step.title}
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            checked={step.done}
+                                            disabled={!can.write}
+                                            onChange={(event) =>
+                                                router.patch(
+                                                    `/certification-steps/${step.id}`,
+                                                    {
+                                                        done: event.target
+                                                            .checked,
+                                                    },
+                                                )
+                                            }
+                                        />
+                                    </label>
+                                ))}
+                            </div>
+                        </Panel>
+                        <Panel className="p-4">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <p className="text-sm font-medium">
+                                        Documents for this service
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {certification.scheme}
+                                        {certification.subtype
+                                            ? ` ${certification.subtype}`
+                                            : ''}{' '}
+                                        has its own list
+                                        {documents
+                                            ? `, filed on the customer as ${documents.code}`
+                                            : ''}
+                                        .
+                                    </p>
+                                </div>
+                                {documents ? (
+                                    <StatusPill
+                                        value={documents.status}
+                                        label={`${documents.items.filter((item) => item.received).length}/${documents.items.length}`}
                                     />
-                                </label>
-                            ))}
-                        </div>
-                    </Panel>
+                                ) : null}
+                            </div>
+                            <ul className="mt-3 grid gap-2">
+                                {documents?.items.map((item) => (
+                                    <li key={item.id}>
+                                        <label className="flex items-center gap-2 text-sm">
+                                            <input
+                                                type="checkbox"
+                                                checked={item.received}
+                                                disabled={!can.write}
+                                                onChange={() =>
+                                                    router.patch(
+                                                        `/document-items/${item.id}`,
+                                                        {
+                                                            received:
+                                                                !item.received,
+                                                        },
+                                                    )
+                                                }
+                                            />
+                                            <span
+                                                className={
+                                                    item.received
+                                                        ? 'text-muted-foreground line-through'
+                                                        : ''
+                                                }
+                                            >
+                                                {item.name}
+                                            </span>
+                                        </label>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Panel>
+                    </div>
                     <Panel className="space-y-3 p-4 text-sm">
                         <StatusPill
                             value={certification.stage}

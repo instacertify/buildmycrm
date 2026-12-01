@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -77,5 +78,13 @@ class Certification extends Model
     public function steps(): HasMany
     {
         return $this->hasMany(CertificationStep::class)->orderBy('sort');
+    }
+
+    /**
+     * @return HasOne<DocumentRequest, $this>
+     */
+    public function documentRequest(): HasOne
+    {
+        return $this->hasOne(DocumentRequest::class);
     }
 }

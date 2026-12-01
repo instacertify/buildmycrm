@@ -27,6 +27,7 @@ use App\Support\DriveLibrary;
 use App\Support\IndianGst;
 use App\Support\QuoteMath;
 use App\Support\Sequences;
+use App\Support\ServiceDocuments;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
@@ -495,6 +496,8 @@ class MeridianSeeder extends Seeder
                     'sort' => $index,
                 ]);
             }
+
+            ServiceDocuments::openFor($certification);
         }
     }
 
