@@ -3,18 +3,22 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesModules;
+use App\Models\Account;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\JournalLine;
 use App\Models\Payment;
 use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\QuotationTemplate;
+use App\Services\Ledger;
 use App\Services\QuoteWriter;
 use App\Support\ActivityLogger;
 use App\Support\AmountInWords;
 use App\Support\Catalog;
 use App\Support\DriveLibrary;
+use App\Support\IndianGst;
 use App\Support\Money;
 use App\Support\PriceBook;
 use App\Support\Sequences;
@@ -51,7 +55,9 @@ class FinanceController extends Controller
                 'outstanding' => $outstanding,
                 'overdue' => $invoices->where('display_status', 'overdue')->count(),
                 'collected_month' => (float) Payment::query()->whereBetween('paid_on', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])->sum('amount'),
+                'gst' => $this->outputGst(),
             ],
+            'books' => $this->books(),
         ]);
     }
 
@@ -103,6 +109,19 @@ class FinanceController extends Controller
         return back();
     }
 
+    public function invoicePdf(Invoice $invoice): HttpResponse
+    {
+        $this->authorizeModule('finance');
+        $invoice->loadMissing(['customer', 'items']);
+
+        return Pdf::loadView('pdf.invoice', [
+            'invoice' => $invoice,
+            'firm' => config('meridian.firm'),
+            'words' => AmountInWords::rupees((float) $invoice->total),
+            'state_tax' => IndianGst::stateTaxLabel($invoice->gst_code),
+        ])->setPaper('a4')->download($invoice->number.'.pdf');
+    }
+
     public function pdf(Quotation $quotation): HttpResponse
     {
         $this->authorizeModule('finance');
@@ -149,6 +168,15 @@ class FinanceController extends Controller
             'tax_amount' => $quotation->tax_amount,
             'total' => $quotation->total,
             'amount_paid' => 0,
+            'place_of_supply' => $quotation->place_of_supply,
+            'gst_code' => $quotation->gst_code,
+            'supply_kind' => $quotation->supply_kind,
+            'cgst_rate' => $quotation->cgst_rate,
+            'sgst_rate' => $quotation->sgst_rate,
+            'igst_rate' => $quotation->igst_rate,
+            'cgst_amount' => $quotation->cgst_amount,
+            'sgst_amount' => $quotation->sgst_amount,
+            'igst_amount' => $quotation->igst_amount,
             'notes' => 'Raised from '.$quotation->number.'.',
         ]);
 
@@ -156,12 +184,15 @@ class FinanceController extends Controller
             InvoiceItem::query()->create([
                 'invoice_id' => $invoice->id,
                 'description' => $item->description,
+                'sac' => $item->sac !== '' ? $item->sac : IndianGst::sac(),
                 'qty' => $item->qty,
                 'unit_price' => $item->unit_price,
                 'amount' => $item->amount,
                 'sort' => $item->sort,
             ]);
         }
+
+        Ledger::postInvoice($invoice);
 
         if ($quotation->status === 'draft' || $quotation->status === 'sent') {
             $quotation->update(['status' => 'accepted']);
@@ -178,28 +209,36 @@ class FinanceController extends Controller
         $user = $this->authorizeModule('finance', true);
         $data = $request->validate([
             'invoice_id' => ['required', 'exists:invoices,id'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'tds_amount' => ['nullable', 'numeric', 'min:0'],
             'method' => ['required', Catalog::in('payment_methods')],
             'reference' => ['nullable', 'string', 'max:80'],
             'paid_on' => ['required', 'date'],
         ]);
 
         $invoice = Invoice::query()->findOrFail($request->integer('invoice_id'));
+        $bank = round((float) $data['amount'], 2);
+        $tds = round((float) ($data['tds_amount'] ?? 0), 2);
+        $applied = round($bank + $tds, 2);
         $remaining = round((float) $invoice->total - (float) $invoice->amount_paid, 2);
-        abort_if((float) $request->input('amount') - $remaining > 0.05, 422, 'Payment is larger than the balance.');
+        abort_if($applied <= 0, 422, 'Enter the amount received or the TDS deducted.');
+        abort_if($applied - $remaining > 0.05, 422, 'Receipt plus TDS is larger than the balance.');
 
-        Payment::query()->create([
+        $payment = Payment::query()->create([
             'invoice_id' => $invoice->id,
             'customer_id' => $invoice->customer_id,
-            'amount' => $data['amount'],
+            'amount' => $bank,
+            'tds_amount' => $tds,
+            'tds_section' => $tds > 0 ? '194J' : null,
             'method' => $data['method'],
             'reference' => $data['reference'] ?? null,
             'paid_on' => $data['paid_on'],
             'recorded_by' => $user->id,
         ]);
 
-        $invoice->amount_paid = number_format(round((float) $invoice->amount_paid + (float) $request->input('amount'), 2), 2, '.', '');
+        $invoice->amount_paid = number_format(round((float) $invoice->amount_paid + $applied, 2), 2, '.', '');
         $invoice->refreshSettlement();
+        Ledger::postReceipt($payment);
         ActivityLogger::log($invoice->customer_id, 'finance', 'Payment of '.Money::inr((float) $data['amount']).' recorded on '.$invoice->number.'.');
         $this->toast('Payment recorded.');
 
@@ -241,7 +280,54 @@ class FinanceController extends Controller
             'quotation' => $quotation,
             'firm' => config('meridian.firm'),
             'words' => AmountInWords::rupees((float) $quotation->total),
+            'state_tax' => IndianGst::stateTaxLabel($quotation->gst_code),
         ];
+    }
+
+    /**
+     * @return array{taxable: float, cgst: float, sgst: float, igst: float}
+     */
+    private function outputGst(): array
+    {
+        $invoices = Invoice::query()
+            ->whereBetween('issue_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
+            ->get(['subtotal', 'cgst_amount', 'sgst_amount', 'igst_amount']);
+
+        return [
+            'taxable' => round((float) $invoices->sum('subtotal'), 2),
+            'cgst' => round((float) $invoices->sum('cgst_amount'), 2),
+            'sgst' => round((float) $invoices->sum('sgst_amount'), 2),
+            'igst' => round((float) $invoices->sum('igst_amount'), 2),
+        ];
+    }
+
+    /**
+     * @return array{trial: list<array{code: string, name: string, debit: float, credit: float}>}
+     */
+    private function books(): array
+    {
+        $trial = [];
+
+        foreach (JournalLine::query()->with('account')->get() as $line) {
+            $account = $line->account;
+
+            if (! $account instanceof Account) {
+                continue;
+            }
+
+            $code = $account->code;
+
+            if (! isset($trial[$code])) {
+                $trial[$code] = ['code' => $code, 'name' => $account->name, 'debit' => 0.0, 'credit' => 0.0];
+            }
+
+            $trial[$code]['debit'] = round($trial[$code]['debit'] + (float) $line->debit, 2);
+            $trial[$code]['credit'] = round($trial[$code]['credit'] + (float) $line->credit, 2);
+        }
+
+        ksort($trial);
+
+        return ['trial' => array_values($trial)];
     }
 
     /**

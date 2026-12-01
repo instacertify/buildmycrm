@@ -93,6 +93,10 @@
     <div style="margin: 16px 0 8px; font-size: 12px;">
         <span class="label">Subject</span><br>
         <strong>{{ $quotation->subject }}</strong>
+        <div class="muted" style="margin-top: 3px;">
+            SAC {{ $firm['sac'] ?? '998346' }} · {{ $firm['sac_description'] ?? 'Technical testing and analysis services' }}
+            · Place of supply {{ $quotation->place_of_supply }} ({{ $quotation->gst_code }})
+        </div>
     </div>
 
     @if ($quotation->notes)
@@ -140,10 +144,18 @@
                         <td class="muted">Subtotal</td>
                         <td class="right">{{ \App\Support\Money::inr((float) $quotation->subtotal) }}</td>
                     </tr>
-                    <tr>
-                        <td class="muted">GST {{ rtrim(rtrim(number_format((float) $quotation->tax_rate, 2, '.', ''), '0'), '.') }}%</td>
-                        <td class="right">{{ \App\Support\Money::inr((float) $quotation->tax_amount) }}</td>
-                    </tr>
+                    @include('pdf.gst-rows', [
+                        'taxable' => $quotation->subtotal,
+                        'cgst_rate' => $quotation->cgst_rate,
+                        'cgst_amount' => $quotation->cgst_amount,
+                        'sgst_rate' => $quotation->sgst_rate,
+                        'sgst_amount' => $quotation->sgst_amount,
+                        'igst_rate' => $quotation->igst_rate,
+                        'igst_amount' => $quotation->igst_amount,
+                        'tax_rate' => $quotation->tax_rate,
+                        'tax_amount' => $quotation->tax_amount,
+                        'state_tax' => $state_tax ?? 'SGST',
+                    ])
                     <tr>
                         <td class="grand">Total</td>
                         <td class="right grand">{{ \App\Support\Money::inr((float) $quotation->total) }}</td>

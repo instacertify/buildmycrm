@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\Quotation;
 use App\Models\User;
 use App\Support\Catalog;
+use App\Support\IndianGst;
 use App\Support\QuoteMath;
 use App\Support\Sequences;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +29,15 @@ class QuoteWriter
         }
 
         $math = QuoteMath::summarize($rows, Catalog::taxRate());
+        $customerId = $data['customer_id'] ?? null;
+        $customer = is_numeric($customerId) ? Customer::query()->find((int) $customerId) : null;
+        $gst = IndianGst::columns(
+            $math['subtotal'],
+            $customer instanceof Customer ? $customer->state : null,
+            $customer instanceof Customer ? $customer->gstin : null,
+        );
 
-        return DB::transaction(function () use ($quotation, $data, $user, $math): Quotation {
+        return DB::transaction(function () use ($quotation, $data, $user, $math, $gst): Quotation {
             $quotation ??= new Quotation([
                 'number' => Sequences::next('Q', Quotation::class, 'number', true),
                 'owner_id' => $user->id,
@@ -45,8 +54,7 @@ class QuoteWriter
                 'terms' => ($data['terms'] ?? '') !== '' ? $data['terms'] : Catalog::terms(),
                 'subtotal' => $math['subtotal'],
                 'tax_rate' => $math['tax_rate'],
-                'tax_amount' => $math['tax_amount'],
-                'total' => $math['total'],
+                ...$gst,
             ]);
 
             if ($quotation->owner_id === null) {
@@ -61,6 +69,7 @@ class QuoteWriter
                     'standard_id' => $this->nullableInt($item['standard_id'] ?? null),
                     'lab_id' => $this->nullableInt($item['lab_id'] ?? null),
                     'description' => (string) ($item['description'] ?? 'Service'),
+                    'sac' => IndianGst::sac(),
                     'qty' => $item['qty'],
                     'unit_price' => $item['unit_price'],
                     'amount' => $item['amount'],

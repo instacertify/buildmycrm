@@ -16,6 +16,10 @@ export type Firm = {
     bank: { name: string; account: string; ifsc: string };
     signatory: string;
     signatory_title: string;
+    state?: string;
+    state_code?: string;
+    sac?: string;
+    sac_description?: string;
     tax_rate: number;
     terms: string;
 };

@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $standard_id
  * @property int|null $lab_id
  * @property string $description
+ * @property string $sac
  * @property string $qty
  * @property string $unit_price
  * @property string $amount
@@ -23,7 +24,7 @@ use Illuminate\Support\Carbon;
 class QuotationItem extends Model
 {
     protected $fillable = [
-        'quotation_id', 'standard_id', 'lab_id', 'description', 'qty', 'unit_price', 'amount', 'tat_days', 'sort',
+        'quotation_id', 'standard_id', 'lab_id', 'description', 'sac', 'qty', 'unit_price', 'amount', 'tat_days', 'sort',
     ];
 
     /**

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $invoice_id
  * @property string $description
+ * @property string $sac
  * @property string $qty
  * @property string $unit_price
  * @property string $amount
@@ -19,7 +20,7 @@ use Illuminate\Support\Carbon;
  */
 class InvoiceItem extends Model
 {
-    protected $fillable = ['invoice_id', 'description', 'qty', 'unit_price', 'amount', 'sort'];
+    protected $fillable = ['invoice_id', 'description', 'sac', 'qty', 'unit_price', 'amount', 'sort'];
 
     /**
      * @return array<string, string>

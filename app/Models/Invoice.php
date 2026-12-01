@@ -18,6 +18,15 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $due_date
  * @property string $subtotal
  * @property string $tax_amount
+ * @property string|null $place_of_supply
+ * @property string|null $gst_code
+ * @property string $supply_kind
+ * @property string $cgst_rate
+ * @property string $sgst_rate
+ * @property string $igst_rate
+ * @property string $cgst_amount
+ * @property string $sgst_amount
+ * @property string $igst_amount
  * @property string $total
  * @property string $amount_paid
  * @property string|null $notes
@@ -30,6 +39,8 @@ class Invoice extends Model
     protected $fillable = [
         'number', 'customer_id', 'quotation_id', 'status', 'issue_date', 'due_date',
         'subtotal', 'tax_amount', 'total', 'amount_paid', 'notes',
+        'place_of_supply', 'gst_code', 'supply_kind',
+        'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',
     ];
 
     protected $appends = ['display_status'];
@@ -44,6 +55,12 @@ class Invoice extends Model
             'due_date' => 'date',
             'subtotal' => 'decimal:2',
             'tax_amount' => 'decimal:2',
+            'cgst_rate' => 'decimal:2',
+            'sgst_rate' => 'decimal:2',
+            'igst_rate' => 'decimal:2',
+            'cgst_amount' => 'decimal:2',
+            'sgst_amount' => 'decimal:2',
+            'igst_amount' => 'decimal:2',
             'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
         ];

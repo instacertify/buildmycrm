@@ -1,5 +1,11 @@
 import { usePage } from '@inertiajs/react';
-import { formatDate, inr, quoteTotals, rupeesInWords } from '@/lib/crm';
+import {
+    formatDate,
+    indianGst,
+    inr,
+    quoteTotals,
+    rupeesInWords,
+} from '@/lib/crm';
 
 export type LetterLine = {
     description: string;
@@ -45,6 +51,13 @@ export function Letterhead({
             qty: Number(line.qty) || 0,
             unit_price: Number(line.unit_price) || 0,
         })),
+        Number(firm.tax_rate) || 18,
+    );
+    const gst = indianGst(
+        totals.subtotal,
+        customer?.state,
+        customer?.gstin,
+        firm.state_code,
         Number(firm.tax_rate) || 18,
     );
     const place = [customer?.city, customer?.state, customer?.pin]
@@ -98,6 +111,12 @@ export function Letterhead({
                                     <dd>{firm.gstin}</dd>
                                 </div>
                             ) : null}
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-[#7b8694]">Place</dt>
+                                <dd>
+                                    {gst.place} ({gst.code})
+                                </dd>
+                            </div>
                         </dl>
                     </div>
                 </div>
@@ -152,6 +171,11 @@ export function Letterhead({
                     <p className="font-semibold">
                         {subject || 'Testing and certification services'}
                     </p>
+                    <p className="text-[11px] text-[#5c6775]">
+                        SAC {firm.sac || '998346'} ·{' '}
+                        {firm.sac_description ||
+                            'Technical testing and analysis services'}
+                    </p>
                     {notes ? (
                         <p className="mt-1 text-[11px] text-[#5c6775]">
                             {notes}
@@ -203,7 +227,7 @@ export function Letterhead({
                         <p className="text-[10px] tracking-[0.14em] text-[#7b8694] uppercase">
                             Amount in words
                         </p>
-                        <p className="mt-1">{rupeesInWords(totals.total)}</p>
+                        <p className="mt-1">{rupeesInWords(gst.total)}</p>
                     </div>
                     <div className="space-y-1 text-right">
                         <p className="flex justify-between text-[#5c6775]">
@@ -212,15 +236,34 @@ export function Letterhead({
                                 {inr(totals.subtotal)}
                             </span>
                         </p>
-                        <p className="flex justify-between text-[#5c6775]">
-                            <span>GST {firm.tax_rate}%</span>
-                            <span className="font-mono">{inr(totals.tax)}</span>
-                        </p>
+                        {gst.supply === 'intra' ? (
+                            <>
+                                <p className="flex justify-between text-[#5c6775]">
+                                    <span>CGST {gst.cgstRate}%</span>
+                                    <span className="font-mono">
+                                        {inr(gst.cgst)}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between text-[#5c6775]">
+                                    <span>
+                                        {gst.stateTax} {gst.sgstRate}%
+                                    </span>
+                                    <span className="font-mono">
+                                        {inr(gst.sgst)}
+                                    </span>
+                                </p>
+                            </>
+                        ) : (
+                            <p className="flex justify-between text-[#5c6775]">
+                                <span>IGST {gst.igstRate}%</span>
+                                <span className="font-mono">
+                                    {inr(gst.igst)}
+                                </span>
+                            </p>
+                        )}
                         <p className="flex justify-between text-base font-semibold text-[#225175]">
                             <span>Total</span>
-                            <span className="font-mono">
-                                {inr(totals.total)}
-                            </span>
+                            <span className="font-mono">{inr(gst.total)}</span>
                         </p>
                     </div>
                 </div>

@@ -11,6 +11,8 @@ use Illuminate\Support\Carbon;
  * @property int $invoice_id
  * @property int $customer_id
  * @property string $amount
+ * @property string $tds_amount
+ * @property string|null $tds_section
  * @property string $method
  * @property string|null $reference
  * @property Carbon $paid_on
@@ -20,7 +22,10 @@ use Illuminate\Support\Carbon;
  */
 class Payment extends Model
 {
-    protected $fillable = ['invoice_id', 'customer_id', 'amount', 'method', 'reference', 'paid_on', 'recorded_by'];
+    protected $fillable = [
+        'invoice_id', 'customer_id', 'amount', 'tds_amount', 'tds_section',
+        'method', 'reference', 'paid_on', 'recorded_by',
+    ];
 
     /**
      * @return array<string, string>
@@ -29,6 +34,7 @@ class Payment extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'tds_amount' => 'decimal:2',
             'paid_on' => 'date',
         ];
     }

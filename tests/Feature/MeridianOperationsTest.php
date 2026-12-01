@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\DocumentRequestItem;
 use App\Models\DriveNode;
 use App\Models\Invoice;
+use App\Models\JournalLine;
 use App\Models\Lab;
 use App\Models\LabPrice;
 use App\Models\Lead;
@@ -91,6 +92,9 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('29000.00', $quotation->subtotal);
         $this->assertSame('5220.00', $quotation->tax_amount);
         $this->assertSame('34220.00', $quotation->total);
+        $this->assertSame('intra', $quotation->supply_kind);
+        $this->assertSame('2610.00', $quotation->cgst_amount);
+        $this->assertSame('2610.00', $quotation->sgst_amount);
 
         $html = view('pdf.quotation', [
             'quotation' => $quotation->load('customer', 'items', 'owner'),
@@ -99,6 +103,7 @@ class MeridianOperationsTest extends TestCase
         ])->render();
 
         $this->assertStringContainsString('Instacertify Labs Private Limited', $html);
+        $this->assertStringContainsString('CGST', $html);
         $this->assertStringContainsString('₹34,220.00', $html);
         $this->assertStringContainsString('Thirty four thousand two hundred twenty rupees only', $html);
 
@@ -113,6 +118,62 @@ class MeridianOperationsTest extends TestCase
             'name' => $quotation->number.'.pdf',
             'kind' => 'file',
         ]);
+    }
+
+    public function test_an_inter_state_invoice_posts_a_balanced_ledger_and_tds_clears_the_debtor(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-090',
+            'legal_name' => 'Harbour Lighting Private Limited',
+            'brand_name' => 'Harbour',
+            'gstin' => '27AALCS9104Q1Z6',
+            'state' => 'Maharashtra',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'accepted',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Safety testing',
+            'items' => [[
+                'description' => 'IS 302 safety',
+                'qty' => 1,
+                'unit_price' => 10000,
+                'tat_days' => 5,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->firstOrFail();
+        $this->assertSame('inter', $quotation->supply_kind);
+        $this->assertSame('1800.00', $quotation->igst_amount);
+        $this->assertSame('11800.00', $quotation->total);
+
+        $this->actingAs($finance)->post(route('quotations.invoice', $quotation))->assertRedirect();
+        $invoice = Invoice::query()->firstOrFail();
+
+        $pdf = $this->actingAs($finance)->get(route('invoices.pdf', $invoice));
+        $pdf->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
+        $this->actingAs($finance)->post(route('payments.store'), [
+            'invoice_id' => $invoice->id,
+            'amount' => 10800,
+            'tds_amount' => 1000,
+            'method' => 'neft',
+            'reference' => 'UTR194J',
+            'paid_on' => '2026-12-02',
+        ])->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame('11800.00', $invoice->amount_paid);
+        $this->assertSame(
+            round((float) JournalLine::query()->sum('debit'), 2),
+            round((float) JournalLine::query()->sum('credit'), 2),
+        );
     }
 
     public function test_customer_drive_stores_an_uploaded_file(): void

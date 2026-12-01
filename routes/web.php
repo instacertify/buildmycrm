@@ -86,6 +86,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('finance/quotations/{quotation}/pdf', [FinanceController::class, 'pdf'])->name('quotations.pdf');
     Route::post('finance/quotations/{quotation}/file', [FinanceController::class, 'fileQuote'])->name('quotations.file');
     Route::post('finance/quotations/{quotation}/invoice', [FinanceController::class, 'invoiceFromQuote'])->name('quotations.invoice');
+    Route::get('finance/invoices/{invoice}/pdf', [FinanceController::class, 'invoicePdf'])->name('invoices.pdf');
     Route::post('finance/payments', [FinanceController::class, 'storePayment'])->name('payments.store');
 
     Route::get('knowledge', [KnowledgeController::class, 'index'])->name('knowledge.index');

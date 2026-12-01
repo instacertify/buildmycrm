@@ -19,10 +19,12 @@ use App\Models\Quotation;
 use App\Models\Standard;
 use App\Models\TestOrder;
 use App\Models\User;
+use App\Services\Ledger;
 use App\Support\ActivityLogger;
 use App\Support\AmountInWords;
 use App\Support\Catalog;
 use App\Support\DriveLibrary;
+use App\Support\IndianGst;
 use App\Support\QuoteMath;
 use App\Support\Sequences;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -542,9 +544,11 @@ class MeridianSeeder extends Seeder
             }
 
             $math = QuoteMath::summarize($items, Catalog::taxRate());
+            $buyer = $customers[$customer];
+            $gst = IndianGst::columns((float) $math['subtotal'], $buyer->state, $buyer->gstin);
             $quotation = Quotation::query()->create([
                 'number' => Sequences::next('Q', Quotation::class, 'number', true),
-                'customer_id' => $customers[$customer]->id,
+                'customer_id' => $buyer->id,
                 'project_id' => $projects[$project]->id,
                 'owner_id' => $users[$owner]->id,
                 'status' => $status,
@@ -555,8 +559,7 @@ class MeridianSeeder extends Seeder
                 'terms' => Catalog::terms(),
                 'subtotal' => $math['subtotal'],
                 'tax_rate' => $math['tax_rate'],
-                'tax_amount' => $math['tax_amount'],
-                'total' => $math['total'],
+                ...$gst,
             ]);
 
             foreach ($math['items'] as $index => $item) {
@@ -564,6 +567,7 @@ class MeridianSeeder extends Seeder
                     'standard_id' => $item['standard_id'],
                     'lab_id' => $item['lab_id'],
                     'description' => $item['description'],
+                    'sac' => IndianGst::sac(),
                     'qty' => $item['qty'],
                     'unit_price' => $item['unit_price'],
                     'amount' => $item['amount'],
@@ -601,6 +605,15 @@ class MeridianSeeder extends Seeder
                 'subtotal' => $quotation->subtotal,
                 'tax_amount' => $quotation->tax_amount,
                 'total' => $quotation->total,
+                'place_of_supply' => $quotation->place_of_supply,
+                'gst_code' => $quotation->gst_code,
+                'supply_kind' => $quotation->supply_kind,
+                'cgst_rate' => $quotation->cgst_rate,
+                'sgst_rate' => $quotation->sgst_rate,
+                'igst_rate' => $quotation->igst_rate,
+                'cgst_amount' => $quotation->cgst_amount,
+                'sgst_amount' => $quotation->sgst_amount,
+                'igst_amount' => $quotation->igst_amount,
                 'amount_paid' => 0,
                 'notes' => 'Raised from '.$quotation->number.'.',
             ]);
@@ -609,6 +622,7 @@ class MeridianSeeder extends Seeder
                 InvoiceItem::query()->create([
                     'invoice_id' => $invoice->id,
                     'description' => $item->description,
+                    'sac' => $item->sac,
                     'qty' => $item->qty,
                     'unit_price' => $item->unit_price,
                     'amount' => $item->amount,
@@ -618,7 +632,7 @@ class MeridianSeeder extends Seeder
 
             if ($paidRatio > 0 && is_string($method)) {
                 $amount = round((float) $quotation->total * $paidRatio, 2);
-                Payment::query()->create([
+                $payment = Payment::query()->create([
                     'invoice_id' => $invoice->id,
                     'customer_id' => $invoice->customer_id,
                     'amount' => $amount,
@@ -628,13 +642,17 @@ class MeridianSeeder extends Seeder
                     'recorded_by' => $quotation->owner_id,
                 ]);
                 $invoice->amount_paid = number_format($amount, 2, '.', '');
+                Ledger::postReceipt($payment);
             }
 
             $invoice->status = $status === 'paid' ? 'paid' : ($paidRatio > 0 ? 'partial' : 'issued');
             $invoice->save();
+            Ledger::postInvoice($invoice);
         }
 
         $settledOn = now()->subMonths(3)->startOfMonth()->addDays(4);
+        $buyer = $quotes[2]->customer;
+        $settledGst = IndianGst::columns(40000, $buyer?->state, $buyer?->gstin);
         $settled = Invoice::query()->create([
             'number' => Sequences::next('INV', Invoice::class, 'number', true),
             'customer_id' => $quotes[2]->customer_id,
@@ -642,20 +660,21 @@ class MeridianSeeder extends Seeder
             'issue_date' => $settledOn->toDateString(),
             'due_date' => $settledOn->copy()->addDays(16)->toDateString(),
             'subtotal' => 40000,
-            'tax_amount' => 7200,
-            'total' => 47200,
-            'amount_paid' => 47200,
+            'amount_paid' => $settledGst['total'],
             'notes' => 'Earlier coordination invoice, settled.',
+            ...$settledGst,
         ]);
-        Payment::query()->create([
+        $settledPayment = Payment::query()->create([
             'invoice_id' => $settled->id,
             'customer_id' => $settled->customer_id,
-            'amount' => 47200,
+            'amount' => $settledGst['total'],
             'method' => 'neft',
             'reference' => 'UTR'.random_int(100000, 999999),
             'paid_on' => $settledOn->copy()->addDays(8)->toDateString(),
             'recorded_by' => $quotes[2]->owner_id,
         ]);
+        Ledger::postInvoice($settled);
+        Ledger::postReceipt($settledPayment);
     }
 
     private function knowledge(User $author): void
