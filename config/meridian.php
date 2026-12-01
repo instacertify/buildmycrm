@@ -137,7 +137,7 @@ return [
         'draft' => 'Draft',
         'sent' => 'Sent',
         'accepted' => 'Accepted',
-        'declined' => 'Declined',
+        'declined' => 'Disapproved',
         'expired' => 'Expired',
     ],
 

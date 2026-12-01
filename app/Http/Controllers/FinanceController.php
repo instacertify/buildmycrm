@@ -27,6 +27,8 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -59,6 +61,31 @@ class FinanceController extends Controller
                 'gst' => $this->outputGst(),
             ],
             'books' => $this->books(),
+        ]);
+    }
+
+    public function quotations(): Response
+    {
+        $this->authorizeModule('finance');
+
+        return Inertia::render('quotations/index', [
+            'quotations' => Quotation::query()
+                ->with('customer:id,brand_name')
+                ->latest('issue_date')
+                ->get()
+                ->map(fn (Quotation $quote): array => [
+                    'id' => $quote->id,
+                    'number' => $quote->number,
+                    'status' => $quote->status,
+                    'subject' => $quote->subject,
+                    'issue_date' => $quote->issue_date->toDateString(),
+                    'total' => $quote->total,
+                    'customer' => $quote->customer?->brand_name,
+                    'editable' => in_array($quote->status, ['draft', 'sent'], true),
+                    'share_url' => $this->shareUrl($quote),
+                    'decision_note' => $quote->decision_note,
+                ])
+                ->all(),
         ]);
     }
 
@@ -102,12 +129,21 @@ class FinanceController extends Controller
             'categories' => $this->workCategories(),
             'director' => $user->role === 'director',
             'words' => AmountInWords::rupees((float) $quotation->total),
+            'shareUrl' => $this->shareUrl($quotation),
+            'locked' => $this->locked($quotation),
         ]);
     }
 
     public function updateQuote(Request $request, Quotation $quotation, QuoteWriter $writer): RedirectResponse
     {
         $user = $this->authorizeModule('finance', true);
+
+        if ($this->locked($quotation)) {
+            throw ValidationException::withMessages([
+                'status' => 'This quotation has already been accepted or disapproved.',
+            ]);
+        }
+
         $writer->save($quotation, $this->quotePayload($request), $user);
         $this->toast('Quotation updated.');
 
@@ -127,13 +163,33 @@ class FinanceController extends Controller
         ])->setPaper('a4')->download($invoice->number.'.pdf');
     }
 
-    public function pdf(Quotation $quotation): HttpResponse
+    public function pdf(Request $request, Quotation $quotation): HttpResponse
     {
         $this->authorizeModule('finance');
+        $pdf = Pdf::loadView('pdf.quotation', $this->pdfData($quotation))->setPaper('a4');
 
-        return Pdf::loadView('pdf.quotation', $this->pdfData($quotation))
-            ->setPaper('a4')
-            ->download($quotation->number.'.pdf');
+        if ($request->boolean('inline')) {
+            return $pdf->stream($quotation->number.'.pdf');
+        }
+
+        return $pdf->download($quotation->number.'.pdf');
+    }
+
+    public function share(Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeModule('finance', true);
+
+        $quotation->forceFill([
+            'share_token' => is_string($quotation->share_token) && $quotation->share_token !== ''
+                ? $quotation->share_token
+                : Str::random(48),
+            'shared_at' => $quotation->shared_at ?? now(),
+            'status' => $quotation->status === 'draft' ? 'sent' : $quotation->status,
+        ])->save();
+        ActivityLogger::log((int) $quotation->customer_id, 'finance', 'Quotation '.$quotation->number.' shared with the customer.', $quotation);
+        $this->toast('Share link is ready. The customer can accept or disapprove it.');
+
+        return back();
     }
 
     public function fileQuote(Quotation $quotation): RedirectResponse
@@ -293,6 +349,20 @@ class FinanceController extends Controller
             ->all();
 
         return array_values($rows);
+    }
+
+    private function locked(Quotation $quotation): bool
+    {
+        return in_array($quotation->status, ['accepted', 'declined'], true);
+    }
+
+    private function shareUrl(Quotation $quotation): ?string
+    {
+        if (! is_string($quotation->share_token) || $quotation->share_token === '') {
+            return null;
+        }
+
+        return url('/q/'.$quotation->share_token);
     }
 
     /**

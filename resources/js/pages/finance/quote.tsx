@@ -99,6 +99,8 @@ export default function QuotePage({
     offers,
     categories,
     director,
+    shareUrl = null,
+    locked = false,
     template = null,
 }: {
     quotation: Quote | null;
@@ -107,6 +109,8 @@ export default function QuotePage({
     offers: Offer[];
     categories: { id: number; name: string }[];
     director: boolean;
+    shareUrl?: string | null;
+    locked?: boolean;
     template?: LibraryTemplate | null;
 }) {
     const { catalog, firm, auth } = usePage().props;
@@ -216,11 +220,33 @@ export default function QuotePage({
                         <>
                             <Button asChild variant="outline">
                                 <a
+                                    href={`/finance/quotations/${quotation.id}/pdf?inline=1`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    Print
+                                </a>
+                            </Button>
+                            <Button asChild variant="outline">
+                                <a
                                     href={`/finance/quotations/${quotation.id}/pdf`}
                                 >
                                     Download PDF
                                 </a>
                             </Button>
+                            {can.write && !locked ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() =>
+                                        router.post(
+                                            `/finance/quotations/${quotation.id}/share`,
+                                        )
+                                    }
+                                >
+                                    Share with customer
+                                </Button>
+                            ) : null}
                             {can.write ? (
                                 <Button
                                     type="button"
@@ -250,9 +276,23 @@ export default function QuotePage({
                     ) : null
                 }
             >
+                {shareUrl ? (
+                    <p className="rounded-md bg-white px-3 py-2 text-sm text-[#225175]">
+                        Customer link: {shareUrl}
+                    </p>
+                ) : null}
+                {locked ? (
+                    <p className="rounded-md bg-white px-3 py-2 text-sm">
+                        This quotation is closed. The customer has accepted or
+                        disapproved it, so the lines stay as shared.
+                    </p>
+                ) : null}
                 <form
                     className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_460px]"
                     onSubmit={form.handleSubmit((data) => {
+                        if (locked) {
+                            return;
+                        }
                         const body = payload(data);
                         if (quotation) {
                             router.put(
@@ -264,7 +304,10 @@ export default function QuotePage({
                         }
                     })}
                 >
-                    <div className="space-y-4">
+                    <fieldset
+                        className="m-0 min-w-0 space-y-4 border-0 p-0"
+                        disabled={locked}
+                    >
                         {director ? (
                             <div
                                 className="grid gap-3 rounded-md border bg-card p-3 sm:grid-cols-[1fr_160px_auto]"
@@ -612,7 +655,10 @@ export default function QuotePage({
                             />
                         </Field>
                         {can.write ? (
-                            <Button type="submit">
+                            <Button
+                                type="submit"
+                                disabled={locked || !can.write}
+                            >
                                 {quotation
                                     ? 'Update quotation'
                                     : 'Save quotation'}
@@ -623,7 +669,7 @@ export default function QuotePage({
                                 it.
                             </p>
                         )}
-                    </div>
+                    </fieldset>
                     <div className="xl:sticky xl:top-4">
                         <p className="mb-2 text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
                             Running letterhead
@@ -666,6 +712,7 @@ export default function QuotePage({
 
 QuotePage.layout = {
     breadcrumbs: [
+        { title: 'Quotations', href: '/quotations' },
         { title: 'Finance', href: '/finance' },
         { title: 'Quotation', href: '/finance' },
     ],

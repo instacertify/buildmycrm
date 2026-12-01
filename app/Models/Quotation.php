@@ -33,6 +33,10 @@ use Illuminate\Support\Carbon;
  * @property string $sgst_amount
  * @property string $igst_amount
  * @property string $total
+ * @property string|null $share_token
+ * @property Carbon|null $shared_at
+ * @property Carbon|null $decided_at
+ * @property string|null $decision_note
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -43,7 +47,15 @@ class Quotation extends Model
         'subject', 'notes', 'terms', 'subtotal', 'tax_rate', 'tax_amount', 'total',
         'place_of_supply', 'gst_code', 'supply_kind',
         'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',
+        'share_token', 'shared_at', 'decided_at', 'decision_note',
     ];
+
+    /**
+     * The share token is the customer's private link. It is not part of the desk payload.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['share_token'];
 
     /**
      * @return array<string, string>
@@ -63,6 +75,8 @@ class Quotation extends Model
             'sgst_amount' => 'decimal:2',
             'igst_amount' => 'decimal:2',
             'total' => 'decimal:2',
+            'shared_at' => 'datetime',
+            'decided_at' => 'datetime',
         ];
     }
 

@@ -847,4 +847,106 @@ class MeridianOperationsTest extends TestCase
 
         $this->assertSame(1, DocumentRequest::query()->where('certification_id', $crs->id)->count());
     }
+
+    public function test_a_shared_quotation_stays_editable_until_the_customer_decides(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-220',
+            'legal_name' => 'Northwind Appliances Private Limited',
+            'brand_name' => 'Northwind',
+            'status' => 'active',
+            'city' => 'Noida',
+        ]);
+        $payload = [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Mixer grinder BIS CRS',
+            'items' => [[
+                'description' => 'BIS CRS coordination',
+                'qty' => 1,
+                'unit_price' => 97531.25,
+                'tat_days' => 10,
+            ]],
+        ];
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertRedirect();
+        $quotation = Quotation::query()->firstOrFail();
+
+        $this->actingAs($consultant)->get(route('quotations.index'))->assertOk();
+        $this->actingAs($consultant)->post(route('quotations.share', $quotation))->assertForbidden();
+
+        $this->actingAs($finance)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('sent', $quotation->status);
+        $this->assertNotNull($quotation->share_token);
+        $this->assertNotNull($quotation->shared_at);
+
+        $this->actingAs($finance)->get(route('quotations.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('quotations.0.editable', true)
+                ->where('quotations.0.status', 'sent'));
+
+        $this->get(route('quotations.public', $quotation->share_token))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('quotations/public')
+                ->where('quotation.number', $quotation->number)
+                ->where('quotation.status', 'sent'));
+
+        $this->get(route('quotations.public.pdf', $quotation->share_token))->assertOk();
+        $this->assertStringStartsWith('%PDF', (string) $this->get(route('quotations.public.pdf', $quotation->share_token))->getContent());
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'accepted',
+            'note' => 'Please proceed',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('accepted', $quotation->status);
+        $this->assertSame('Please proceed', $quotation->decision_note);
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'declined',
+            'note' => 'Changed our mind',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('accepted', $quotation->status);
+        $this->assertSame('Please proceed', $quotation->decision_note);
+
+        $this->actingAs($finance)->put(route('quotations.update', $quotation), [
+            ...$payload,
+            'subject' => 'Changed after acceptance',
+        ])->assertSessionHasErrors('status');
+        $quotation->refresh();
+        $this->assertSame('Mixer grinder BIS CRS', $quotation->subject);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            ...$payload,
+            'subject' => 'Second quotation',
+        ])->assertRedirect();
+        $second = Quotation::query()->where('subject', 'Second quotation')->firstOrFail();
+        $this->actingAs($finance)->post(route('quotations.share', $second))->assertRedirect();
+        $second->refresh();
+        $this->actingAs($finance)->put(route('quotations.update', $second), [
+            ...$payload,
+            'status' => 'sent',
+            'subject' => 'Second quotation, revised',
+        ])->assertRedirect();
+        $second->refresh();
+        $this->assertSame('Second quotation, revised', $second->subject);
+
+        $this->post(route('quotations.decide', $second->share_token), [
+            'decision' => 'declined',
+            'note' => 'Scope is too wide',
+        ])->assertRedirect();
+        $second->refresh();
+        $this->assertSame('declined', $second->status);
+        $this->assertSame('Scope is too wide', $second->decision_note);
+
+        $this->get(route('quotations.public', 'not-a-real-token'))->assertNotFound();
+    }
 }

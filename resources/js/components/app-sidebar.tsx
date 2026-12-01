@@ -5,7 +5,9 @@ import {
     BookOpen,
     Building2,
     CalendarDays,
+    FilePlus2,
     Files,
+    FileText,
     FlaskConical,
     FolderKanban,
     LayoutDashboard,
@@ -32,7 +34,7 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import type { NavItem } from '@/types';
 
-type Item = NavItem & { module: string };
+type Item = NavItem & { module: string; write?: boolean };
 
 const groups: { label: string; items: Item[] }[] = [
     {
@@ -105,6 +107,19 @@ const groups: { label: string; items: Item[] }[] = [
                 module: 'team',
             },
             {
+                title: 'Quotations',
+                href: '/quotations',
+                icon: FileText,
+                module: 'finance',
+            },
+            {
+                title: 'New quotation',
+                href: '/finance/quotations/create',
+                icon: FilePlus2,
+                module: 'finance',
+                write: true,
+            },
+            {
                 title: 'Finance',
                 href: '/finance',
                 icon: Wallet,
@@ -145,9 +160,15 @@ export function AppSidebar() {
             </SidebarHeader>
             <SidebarContent>
                 {groups.map((group) => {
-                    const items = group.items.filter(
-                        (item) => abilities[item.module]?.view ?? true,
-                    );
+                    const items = group.items.filter((item) => {
+                        const ability = abilities[item.module];
+
+                        if (item.write) {
+                            return ability?.write ?? false;
+                        }
+
+                        return ability?.view ?? true;
+                    });
 
                     if (items.length === 0) {
                         return null;
