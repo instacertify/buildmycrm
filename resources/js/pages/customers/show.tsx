@@ -267,7 +267,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                     key={folder.id}
                                     type="button"
                                     onClick={() => setFolderId(folder.id)}
-                                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${folder.id === folderId ? 'bg-[#0f766e]/10 text-[#0f5f5a]' : ''}`}
+                                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${folder.id === folderId ? 'bg-[#225175]/10 text-[#225175]' : ''}`}
                                 >
                                     <Folder className="size-4" /> {folder.name}
                                 </button>

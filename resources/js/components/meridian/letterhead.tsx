@@ -52,15 +52,18 @@ export function Letterhead({
         .join(', ');
 
     return (
-        <article className="bg-white text-[12px] text-[#1c2430] shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-            <div className="h-2 bg-[#0f5f5a]" />
+        <article className="bg-white text-[12px] text-[#0d2538] shadow-[0_18px_50px_rgba(13,37,56,0.08)]">
+            <div className="h-1.5 bg-[#225175]" />
+            <div className="h-1 bg-[#ef6a24]" />
             <div className="space-y-5 p-7">
                 <div className="flex items-start justify-between gap-6">
                     <div>
-                        <p className="font-serif text-3xl tracking-[0.18em] text-[#0f5f5a]">
-                            MERIDIAN
-                        </p>
-                        <p className="mt-1 text-[10px] tracking-[0.14em] text-[#5c6775] uppercase">
+                        <img
+                            src="/brand/instacertify-logo.png"
+                            alt="Instacertify"
+                            className="h-9 w-auto"
+                        />
+                        <p className="mt-2 text-[10px] tracking-[0.14em] text-[#5b7086] uppercase">
                             {firm.legal_name}
                         </p>
                         <p className="mt-2 text-[11px] leading-5 text-[#5c6775]">
@@ -73,7 +76,7 @@ export function Letterhead({
                         </p>
                     </div>
                     <div className="w-48 text-right">
-                        <p className="text-sm font-semibold tracking-[0.22em] text-[#0f5f5a]">
+                        <p className="text-sm font-semibold tracking-[0.22em] text-[#225175]">
                             QUOTATION
                         </p>
                         <dl className="mt-3 space-y-1 text-[11px]">
@@ -89,10 +92,12 @@ export function Letterhead({
                                 <dt className="text-[#7b8694]">Valid</dt>
                                 <dd>{formatDate(validUntil)}</dd>
                             </div>
-                            <div className="flex justify-between gap-4">
-                                <dt className="text-[#7b8694]">GSTIN</dt>
-                                <dd>{firm.gstin}</dd>
-                            </div>
+                            {firm.gstin ? (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-[#7b8694]">GSTIN</dt>
+                                    <dd>{firm.gstin}</dd>
+                                </div>
+                            ) : null}
                         </dl>
                     </div>
                 </div>
@@ -156,7 +161,7 @@ export function Letterhead({
 
                 <table className="w-full border-collapse">
                     <thead>
-                        <tr className="border-b-2 border-[#0f5f5a] text-left text-[9px] tracking-[0.12em] text-[#0f5f5a] uppercase">
+                        <tr className="border-b-2 border-[#225175] text-left text-[9px] tracking-[0.12em] text-[#225175] uppercase">
                             <th className="py-2 pr-2">#</th>
                             <th className="py-2 pr-2">Description</th>
                             <th className="py-2 pr-2">Standard</th>
@@ -211,7 +216,7 @@ export function Letterhead({
                             <span>GST {firm.tax_rate}%</span>
                             <span className="font-mono">{inr(totals.tax)}</span>
                         </p>
-                        <p className="flex justify-between text-base font-semibold text-[#0f5f5a]">
+                        <p className="flex justify-between text-base font-semibold text-[#225175]">
                             <span>Total</span>
                             <span className="font-mono">
                                 {inr(totals.total)}
@@ -231,9 +236,15 @@ export function Letterhead({
 
                 <div className="flex items-end justify-between border-t border-[#e4e7ec] pt-3 text-[10px] text-[#7b8694]">
                     <p>
-                        {firm.bank.name}
-                        <br />
-                        A/c {firm.bank.account} · IFSC {firm.bank.ifsc}
+                        {firm.bank.account ? (
+                            <>
+                                {firm.bank.name}
+                                <br />
+                                A/c {firm.bank.account} · IFSC {firm.bank.ifsc}
+                            </>
+                        ) : (
+                            firm.website
+                        )}
                     </p>
                     <p className="text-right text-[#1c2430]">
                         <span className="block font-semibold">

@@ -115,7 +115,7 @@ export default function Login({ status, canResetPassword }: Props) {
                     <span className="font-mono">password</span>
                 </p>
                 <ul className="mt-2 space-y-1">
-                    <li>meera.shah@meridian.test · Director</li>
+                    <li>nikhil@instacertify.com · Director</li>
                     <li>arjun.mehta@meridian.test · Engagement manager</li>
                     <li>kavya.iyer@meridian.test · Consultant</li>
                     <li>rohan.das@meridian.test · Finance</li>
@@ -127,6 +127,6 @@ export default function Login({ status, canResetPassword }: Props) {
 }
 
 Login.layout = {
-    title: 'Meridian desk',
+    title: 'Instacertify desk',
     description: 'Sign in to the testing and certification workspace',
 };

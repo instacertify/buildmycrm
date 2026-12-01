@@ -5,21 +5,22 @@
     <title>{{ $quotation->number }}</title>
     <style>
         @page { margin: 14mm 14mm 16mm 14mm; }
-        body { font-family: DejaVu Sans, sans-serif; color: #1c2430; font-size: 10.5px; line-height: 1.45; }
-        .rule { background: #0f5f5a; height: 7px; }
-        .brand { font-size: 22px; letter-spacing: 2px; color: #0f5f5a; font-weight: bold; }
-        .legal { font-size: 9px; letter-spacing: 0.4px; color: #5c6775; text-transform: uppercase; }
-        .doc { font-size: 13px; letter-spacing: 3px; color: #0f5f5a; font-weight: bold; text-align: right; }
+        body { font-family: DejaVu Sans, sans-serif; color: #0d2538; font-size: 10.5px; line-height: 1.45; }
+        .rule { background: #225175; height: 6px; }
+        .accent { background: #ef6a24; height: 3px; }
+        .logo { height: 34px; }
+        .legal { font-size: 9px; letter-spacing: 0.4px; color: #5b7086; text-transform: uppercase; }
+        .doc { font-size: 13px; letter-spacing: 3px; color: #225175; font-weight: bold; text-align: right; }
         .muted { color: #5c6775; }
         .label { font-size: 8px; letter-spacing: 1px; text-transform: uppercase; color: #7b8694; }
         table { width: 100%; border-collapse: collapse; }
         .meta td { vertical-align: top; padding: 2px 0; }
         .box { border: 1px solid #e4e7ec; padding: 10px 12px; }
-        .lines th { text-align: left; font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; color: #0f5f5a; border-bottom: 1.5px solid #0f5f5a; padding: 6px 4px; }
+        .lines th { text-align: left; font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; color: #225175; border-bottom: 1.5px solid #225175; padding: 6px 4px; }
         .lines td { border-bottom: 1px solid #eceff3; padding: 7px 4px; vertical-align: top; }
         .right { text-align: right; }
         .totals td { padding: 3px 4px; }
-        .grand { font-size: 13px; font-weight: bold; color: #0f5f5a; }
+        .grand { font-size: 13px; font-weight: bold; color: #225175; }
         .terms { font-size: 9px; color: #3d4754; }
         .footer { font-size: 8.5px; color: #7b8694; border-top: 1px solid #e4e7ec; padding-top: 8px; }
     </style>
@@ -33,12 +34,13 @@
     @endphp
 
     <div class="rule"></div>
+    <div class="accent"></div>
 
     <table style="margin-top: 14px;">
         <tr>
             <td>
-                <div class="brand">MERIDIAN</div>
-                <div class="legal">{{ $firm['legal_name'] ?? 'Meridian Compliance Private Limited' }}</div>
+                <img class="logo" src="{{ public_path('brand/instacertify-logo.png') }}" alt="Instacertify">
+                <div class="legal">{{ $firm['legal_name'] ?? 'Instacertify Labs Private Limited' }}</div>
                 <div class="muted" style="margin-top: 6px;">
                     @foreach ($address as $line)
                         {{ $line }}<br>
@@ -52,7 +54,9 @@
                     <tr><td class="label">Number</td><td class="right">{{ $quotation->number }}</td></tr>
                     <tr><td class="label">Issued</td><td class="right">{{ $quotation->issue_date?->format('d M Y') }}</td></tr>
                     <tr><td class="label">Valid until</td><td class="right">{{ $quotation->valid_until?->format('d M Y') }}</td></tr>
-                    <tr><td class="label">GSTIN</td><td class="right">{{ $firm['gstin'] ?? '' }}</td></tr>
+                    @if (! empty($firm['gstin']))
+                        <tr><td class="label">GSTIN</td><td class="right">{{ $firm['gstin'] }}</td></tr>
+                    @endif
                 </table>
             </td>
         </tr>
@@ -157,8 +161,13 @@
     <table style="margin-top: 22px;">
         <tr>
             <td style="width: 60%;" class="muted">
-                Remit to {{ $bank['name'] ?? '' }}<br>
-                A/c {{ $bank['account'] ?? '' }} · IFSC {{ $bank['ifsc'] ?? '' }}
+                @if (! empty($bank['account']))
+                    Remit to {{ $bank['name'] ?? '' }}<br>
+                    A/c {{ $bank['account'] }} · IFSC {{ $bank['ifsc'] ?? '' }}
+                @else
+                    {{ $firm['website'] ?? '' }}<br>
+                    {{ $firm['email'] ?? '' }}
+                @endif
             </td>
             <td class="right">
                 <div style="height: 36px;"></div>
@@ -169,7 +178,10 @@
     </table>
 
     <div class="footer" style="margin-top: 18px;">
-        {{ $firm['legal_name'] ?? '' }} · CIN {{ $firm['cin'] ?? '' }} · PAN {{ $firm['pan'] ?? '' }} · GSTIN {{ $firm['gstin'] ?? '' }}
+        {{ $firm['legal_name'] ?? '' }}
+        @if (! empty($firm['cin'])) · CIN {{ $firm['cin'] }} @endif
+        @if (! empty($firm['pan'])) · PAN {{ $firm['pan'] }} @endif
+        @if (! empty($firm['gstin'])) · GSTIN {{ $firm['gstin'] }} @endif
         <br>This quotation is a commercial offer for testing coordination and certification support. Laboratory reports are issued by the named partner laboratory.
     </div>
 </body>

@@ -55,12 +55,12 @@ class MeridianSeeder extends Seeder
     private function users(): array
     {
         $rows = [
-            ['meera', 'Meera Shah', 'meera.shah@meridian.test', 'director', 'Director', '40', '#0f766e'],
-            ['arjun', 'Arjun Mehta', 'arjun.mehta@meridian.test', 'manager', 'Engagement manager', '40', '#b45309'],
-            ['kavya', 'Kavya Iyer', 'kavya.iyer@meridian.test', 'consultant', 'Certification consultant', '36', '#1d4ed8'],
-            ['rohan', 'Rohan Das', 'rohan.das@meridian.test', 'finance', 'Collections', '40', '#0f766e'],
-            ['nisha', 'Nisha Rao', 'nisha.rao@meridian.test', 'lab_coordinator', 'Lab coordinator', '40', '#7c3aed'],
-            ['dev', 'Dev Kapoor', 'dev.kapoor@meridian.test', 'consultant', 'Project lead', '32', '#be123c'],
+            ['meera', 'Nikhil Tiwari', 'nikhil@instacertify.com', 'director', 'Director', '40', '#225175'],
+            ['arjun', 'Arjun Mehta', 'arjun.mehta@meridian.test', 'manager', 'Engagement manager', '40', '#ef6a24'],
+            ['kavya', 'Kavya Iyer', 'kavya.iyer@meridian.test', 'consultant', 'Certification consultant', '36', '#1c76a3'],
+            ['rohan', 'Rohan Das', 'rohan.das@meridian.test', 'finance', 'Collections', '40', '#128c4b'],
+            ['nisha', 'Nisha Rao', 'nisha.rao@meridian.test', 'lab_coordinator', 'Lab coordinator', '40', '#1b415e'],
+            ['dev', 'Dev Kapoor', 'dev.kapoor@meridian.test', 'consultant', 'Project lead', '32', '#3e94bf'],
         ];
 
         $users = [];
@@ -148,7 +148,7 @@ class MeridianSeeder extends Seeder
                 'title' => $title,
                 'family' => $family,
                 'scheme' => $scheme,
-                'summary' => $title.' used on '.$scheme.' files coordinated by Meridian.',
+                'summary' => $title.' used on '.$scheme.' files coordinated by Instacertify.',
             ]);
         }
 
@@ -262,7 +262,7 @@ class MeridianSeeder extends Seeder
                 $customer,
                 'Contracts',
                 'Engagement note.txt',
-                "Engagement note\n\nMeridian coordinates testing and certification for {$legal}.\nSamples move only against a written allocation. Reports are filed back to this drive.\n",
+                "Engagement note\n\nInstacertify coordinates testing and certification for {$legal}.\nSamples move only against a written allocation. Reports are filed back to this drive.\n",
                 'text/plain',
                 $users[$owner]->id,
             );
@@ -674,7 +674,7 @@ The price book is the source for every test we place. A row is one standard at o
 
 # What to do when a price is missing
 
-Do not invent a rate on a quotation. Add the laboratory and the standard to the price book first, then build the quotation from that row. Client prices may sit above the lab cost. The difference is Meridian's coordination.
+Do not invent a rate on a quotation. Add the laboratory and the standard to the price book first, then build the quotation from that row. Client prices may sit above the lab cost. The difference is Instacertify's coordination.
 TXT],
             ['Sample intake', 'SOP', 'How a sample moves from the customer to a partner laboratory.', true, <<<'TXT'
 # Before the sample moves

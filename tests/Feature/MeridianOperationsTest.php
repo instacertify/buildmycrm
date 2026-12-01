@@ -98,7 +98,7 @@ class MeridianOperationsTest extends TestCase
             'words' => AmountInWords::rupees((float) $quotation->total),
         ])->render();
 
-        $this->assertStringContainsString('Meridian Compliance Private Limited', $html);
+        $this->assertStringContainsString('Instacertify Labs Private Limited', $html);
         $this->assertStringContainsString('₹34,220.00', $html);
         $this->assertStringContainsString('Thirty four thousand two hundred twenty rupees only', $html);
 
@@ -283,6 +283,8 @@ class MeridianOperationsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('template.name', 'BEE Star Label Consultancy')
                 ->has('template.items'));
+
+        config(['services.website_lead.token' => '']);
 
         $this->postJson('/api/website/leads', [
             'company' => 'Northwind Fans',

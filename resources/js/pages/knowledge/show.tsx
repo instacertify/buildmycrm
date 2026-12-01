@@ -53,7 +53,7 @@ export default function KnowledgeShow({
                                 return (
                                     <p
                                         key={index}
-                                        className="border-l-2 border-[#0f766e]/40 py-1 pl-3 text-sm"
+                                        className="border-l-2 border-[#225175]/40 py-1 pl-3 text-sm"
                                     >
                                         {line.slice(2)}
                                     </p>

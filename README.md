@@ -1,6 +1,6 @@
-# Meridian
+# Instacertify
 
-Meridian is the operating desk for a testing and certification consultancy. It keeps leads, customers, a customer drive, projects, partner-laboratory testing, BIS / WPC / EPR / LMPC files, the team, quotations and collections in one place.
+Instacertify is the operating desk for the testing and certification consultancy. It keeps leads, customers, a customer drive, projects, partner-laboratory testing, BIS / WPC / EPR / LMPC files, the team, quotations and collections in one place.
 
 ## Stack
 
@@ -31,7 +31,7 @@ A customer drive is created with locked folders (Contracts, Test reports, Certif
 
 Password for every seeded account is `password`.
 
-- `meera.shah@meridian.test` — Director
+- `nikhil@instacertify.com` — Director
 - `arjun.mehta@meridian.test` — Engagement manager
 - `kavya.iyer@meridian.test` — Consultant
 - `rohan.das@meridian.test` — Finance

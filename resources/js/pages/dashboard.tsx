@@ -188,12 +188,12 @@ export default function Dashboard({
                                     />
                                     <Bar
                                         dataKey="invoiced"
-                                        fill="#0f766e"
+                                        fill="#225175"
                                         radius={[4, 4, 0, 0]}
                                     />
                                     <Bar
                                         dataKey="collected"
-                                        fill="#e0a15a"
+                                        fill="#ef6a24"
                                         radius={[4, 4, 0, 0]}
                                     />
                                 </BarChart>
@@ -272,7 +272,7 @@ export default function Dashboard({
                                     </div>
                                     <div className="h-1.5 rounded-full bg-muted">
                                         <div
-                                            className="h-1.5 rounded-full bg-[#0f766e]"
+                                            className="h-1.5 rounded-full bg-[#225175]"
                                             style={{
                                                 width: `${(lab.open_tests_count / maxLab) * 100}%`,
                                             }}

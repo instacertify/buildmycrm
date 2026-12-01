@@ -101,7 +101,7 @@ export default function LeadShow({
                             {lead.activities.map((activity) => (
                                 <div
                                     key={activity.id}
-                                    className="border-l-2 border-[#0f766e]/40 pl-3"
+                                    className="border-l-2 border-[#225175]/40 pl-3"
                                 >
                                     <p className="text-xs text-muted-foreground">
                                         {activity.user?.name} ·{' '}
