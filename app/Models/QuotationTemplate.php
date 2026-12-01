@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $timeline
  * @property int|null $validity_days
  * @property bool $active
+ * @property bool $customized
  * @property array<string, string> $sections
  * @property list<array<string, mixed>> $cost_lines
  * @property list<array<string, mixed>> $test_lines
@@ -24,7 +25,7 @@ class QuotationTemplate extends Model
 {
     protected $fillable = [
         'external_id', 'name', 'kind', 'family', 'service_name', 'certification_type',
-        'standard', 'timeline', 'validity_days', 'active', 'sections', 'cost_lines', 'test_lines',
+        'standard', 'timeline', 'validity_days', 'active', 'customized', 'sections', 'cost_lines', 'test_lines',
     ];
 
     /**
@@ -35,6 +36,7 @@ class QuotationTemplate extends Model
         return [
             'validity_days' => 'integer',
             'active' => 'boolean',
+            'customized' => 'boolean',
             'sections' => 'array',
             'cost_lines' => 'array',
             'test_lines' => 'array',

@@ -1,5 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Page, Panel } from '@/components/meridian/ui';
+import { Button } from '@/components/ui/button';
+import { useCan } from '@/lib/crm';
 
 type Template = {
     id: number;
@@ -8,6 +10,7 @@ type Template = {
     family: string | null;
     standard: string | null;
     timeline: string | null;
+    active: boolean;
     cost_count: number;
     test_count: number;
 };
@@ -15,10 +18,13 @@ type Template = {
 const kinds = ['consulting', 'testing', 'renewal', 'other'];
 
 export default function LibraryIndex({ templates }: { templates: Template[] }) {
+    const can = useCan('finance');
+    const live = templates.filter((template) => template.active);
+    const retired = templates.filter((template) => !template.active);
     const groups = kinds
         .map((kind) => ({
             kind,
-            items: templates.filter((template) => template.kind === kind),
+            items: live.filter((template) => template.kind === kind),
         }))
         .filter((group) => group.items.length > 0);
 
@@ -28,7 +34,17 @@ export default function LibraryIndex({ templates }: { templates: Template[] }) {
             <Page
                 eyebrow="Finance"
                 title="Quotation library"
-                description={`${templates.length} formats brought across from the Instacertify desk. Open one to price it on the letterhead.`}
+                description={`${live.length} formats. Open one to change its prices and wording, or to price it on the letterhead.`}
+                actions={
+                    can.write ? (
+                        <Button
+                            type="button"
+                            onClick={() => router.post('/library')}
+                        >
+                            New format
+                        </Button>
+                    ) : null
+                }
             >
                 {groups.map((group) => (
                     <section key={group.kind} className="grid gap-3">
@@ -70,6 +86,28 @@ export default function LibraryIndex({ templates }: { templates: Template[] }) {
                         </div>
                     </section>
                 ))}
+                {retired.length > 0 ? (
+                    <section className="grid gap-3">
+                        <h2 className="text-sm font-medium">
+                            Retired · {retired.length}
+                        </h2>
+                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                            {retired.map((template) => (
+                                <Link
+                                    key={template.id}
+                                    href={`/library/${template.id}`}
+                                    className="block"
+                                >
+                                    <Panel className="h-full p-4 opacity-70">
+                                        <p className="text-sm font-medium">
+                                            {template.name}
+                                        </p>
+                                    </Panel>
+                                </Link>
+                            ))}
+                        </div>
+                    </section>
+                ) : null}
             </Page>
         </>
     );

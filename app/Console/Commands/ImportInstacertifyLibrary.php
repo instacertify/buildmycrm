@@ -35,6 +35,12 @@ class ImportInstacertifyLibrary extends Command
                 continue;
             }
 
+            $existing = QuotationTemplate::query()->where('external_id', $external)->first();
+
+            if ($existing instanceof QuotationTemplate && $existing->customized) {
+                continue;
+            }
+
             QuotationTemplate::query()->updateOrCreate(
                 ['external_id' => $external],
                 [

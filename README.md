@@ -74,6 +74,6 @@ php artisan schedule:work
 
 ## Instacertify library
 
-`php artisan migrate --seed` also runs `meridian:import-library`, which loads the quotation formats, customers, leads and laboratory scopes exported from the Instacertify desk (`database/data/instacertify`). The command is safe to run again: records match on their original id. Portal passwords and share tokens are not part of the export.
+`php artisan migrate --seed` also runs `meridian:import-library`, which loads the quotation formats, customers, leads and laboratory scopes exported from the Instacertify desk (`database/data/instacertify`). The command is safe to run again: records match on their original id. A quotation format edited on the desk is left as it was saved. Portal passwords and share tokens are not part of the export.
 
 A website can post a lead to `POST /api/website/leads` with the header `X-Meridian-Token`. Set `WEBSITE_LEAD_TOKEN` in the environment. If the token is empty the endpoint stays closed. Send `website_lead_id` to update the same enquiry instead of creating a second one. The body may include `company`, `name`, `email`, `phone`, `whatsapp`, `city`, `message`, `project_type`, `request_category` and `estimated_value`. The response is `{ id, stage, website_lead_id }`.

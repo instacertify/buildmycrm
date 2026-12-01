@@ -597,4 +597,63 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame(1, Lead::query()->where('source', 'renewal')->count());
         Carbon::setTestNow();
     }
+
+    public function test_a_quotation_format_can_be_edited_and_the_import_leaves_it(): void
+    {
+        $this->artisan('meridian:import-library')->assertSuccessful();
+        $finance = User::factory()->create(['role' => 'finance']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $template = QuotationTemplate::query()->where('name', 'BEE Star Label Consultancy')->first();
+        $this->assertInstanceOf(QuotationTemplate::class, $template);
+
+        $this->actingAs($consultant)->patch(route('library.update', $template), [
+            'name' => 'Should not stick',
+            'kind' => 'consulting',
+            'active' => true,
+            'sections' => [],
+            'cost_lines' => [],
+            'test_lines' => [],
+        ])->assertForbidden();
+
+        $this->actingAs($finance)->patch(route('library.update', $template), [
+            'name' => 'BEE Star Label Consultancy',
+            'kind' => 'consulting',
+            'family' => 'BEE',
+            'standard' => 'IS 17821',
+            'validity_days' => 30,
+            'active' => true,
+            'sections' => [[
+                'key' => 'payment_terms',
+                'body' => 'Fifty percent with the order.',
+            ]],
+            'cost_lines' => [[
+                'particulars' => 'Consultancy',
+                'qty' => 1,
+                'unit_price' => 45000,
+                'destination' => 'Payable to Instacertify',
+            ]],
+            'test_lines' => [[
+                'test_name' => 'Star rating',
+                'standard' => 'IS 17821',
+                'unit_price' => 8000,
+                'samples' => 1,
+            ]],
+        ])->assertRedirect();
+
+        $template->refresh();
+        $this->assertTrue($template->customized);
+        $this->assertSame('Consultancy', $template->cost_lines[0]['particulars'] ?? null);
+        $this->assertEquals(45000, $template->cost_lines[0]['unit_price'] ?? null);
+        $this->assertSame('Fifty percent with the order.', $template->sections['payment_terms'] ?? null);
+
+        $this->artisan('meridian:import-library')->assertSuccessful();
+        $template->refresh();
+        $this->assertEquals(45000, $template->cost_lines[0]['unit_price'] ?? null);
+        $this->assertSame('Fifty percent with the order.', $template->sections['payment_terms'] ?? null);
+
+        $this->actingAs($finance)->post(route('library.store'))->assertRedirect();
+        $created = QuotationTemplate::query()->whereNull('external_id')->first();
+        $this->assertInstanceOf(QuotationTemplate::class, $created);
+        $this->assertTrue($created->customized);
+    }
 }

@@ -67,7 +67,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('calendar', [CalendarController::class, 'index'])->name('calendar.index');
 
     Route::get('library', [LibraryController::class, 'index'])->name('library.index');
+    Route::post('library', [LibraryController::class, 'store'])->name('library.store');
     Route::get('library/{template}', [LibraryController::class, 'show'])->name('library.show');
+    Route::patch('library/{template}', [LibraryController::class, 'update'])->name('library.update');
 
     Route::get('samples', [SampleController::class, 'index'])->name('samples.index');
     Route::post('samples', [SampleController::class, 'store'])->name('samples.store');
