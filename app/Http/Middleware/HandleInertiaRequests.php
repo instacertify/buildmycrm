@@ -55,6 +55,8 @@ class HandleInertiaRequests extends Middleware
                 'health' => Catalog::map('health'),
                 'test_statuses' => Catalog::map('test_statuses'),
                 'sample_conditions' => Catalog::map('sample_conditions'),
+                'sample_statuses' => Catalog::map('sample_statuses'),
+                'document_statuses' => Catalog::map('document_statuses'),
                 'quote_statuses' => Catalog::map('quote_statuses'),
                 'invoice_statuses' => Catalog::map('invoice_statuses'),
                 'payment_methods' => Catalog::map('payment_methods'),

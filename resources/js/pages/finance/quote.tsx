@@ -76,17 +76,31 @@ const schema = z.object({
 
 type FormValues = z.input<typeof schema>;
 type QuoteValues = z.output<typeof schema>;
+type LibraryTemplate = {
+    id: number;
+    name: string;
+    subject: string;
+    notes: string;
+    items: {
+        description: string;
+        qty: number;
+        unit_price: number;
+        tat_days: number;
+    }[];
+};
 
 export default function QuotePage({
     quotation,
     customers,
     projects,
     offers,
+    template = null,
 }: {
     quotation: Quote | null;
     customers: Customer[];
     projects: { id: number; code: string; name: string; customer_id: number }[];
     offers: Offer[];
+    template?: LibraryTemplate | null;
 }) {
     const { catalog, firm, auth } = usePage().props;
     const can = useCan('finance');
@@ -125,19 +139,30 @@ export default function QuotePage({
                   status: 'draft',
                   issue_date: today,
                   valid_until: later,
-                  subject: 'Testing and certification services',
-                  notes: 'Rates follow the partner-lab price book. Client prices include coordination.',
+                  subject:
+                      template?.subject ?? 'Testing and certification services',
+                  notes:
+                      template?.notes ??
+                      'Rates follow the partner-lab price book. Client prices include coordination.',
                   terms: firm.terms,
-                  items: [
-                      {
-                          description: '',
-                          standard_id: '',
-                          lab_id: '',
-                          qty: 1,
-                          unit_price: 0,
-                          tat_days: 0,
-                      },
-                  ],
+                  items: (template?.items?.length
+                      ? template.items
+                      : [
+                            {
+                                description: '',
+                                qty: 1,
+                                unit_price: 0,
+                                tat_days: 0,
+                            },
+                        ]
+                  ).map((item) => ({
+                      description: item.description,
+                      standard_id: '',
+                      lab_id: '',
+                      qty: item.qty,
+                      unit_price: item.unit_price,
+                      tat_days: item.tat_days,
+                  })),
               },
     });
     const lines = useFieldArray({ control: form.control, name: 'items' });
@@ -167,7 +192,11 @@ export default function QuotePage({
             <Page
                 eyebrow="Letterhead"
                 title={quotation ? quotation.number : 'Running quotation'}
-                description="The sheet on the right updates as you price each line. Save it, then download the PDF."
+                description={
+                    template
+                        ? `Started from ${template.name}. The sheet on the right updates as you price each line.`
+                        : 'The sheet on the right updates as you price each line. Save it, then download the PDF.'
+                }
                 actions={
                     quotation ? (
                         <>

@@ -59,6 +59,10 @@ export default function Dashboard({
         outstanding: number;
         overdue_invoices: number;
         expiring_certs: number;
+        formats: number;
+        open_samples: number;
+        open_documents: number;
+        website_leads: number;
     };
     months: Month[];
     pipeline: Pipeline[];
@@ -111,6 +115,37 @@ export default function Dashboard({
                         value={String(metrics.expiring_certs)}
                         hint="Expiring inside 45 days"
                     />
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    <Link href="/library">
+                        <Metric
+                            label="Quote formats"
+                            value={String(metrics.formats)}
+                            hint="Library ready to price"
+                        />
+                    </Link>
+                    <Link href="/samples">
+                        <Metric
+                            label="Open samples"
+                            value={String(metrics.open_samples)}
+                            hint="Not yet reported or discarded"
+                        />
+                    </Link>
+                    <Link href="/documents">
+                        <Metric
+                            label="Document requests"
+                            value={String(metrics.open_documents)}
+                            hint="Still waiting on a customer"
+                        />
+                    </Link>
+                    <Link href="/leads">
+                        <Metric
+                            label="Website leads"
+                            value={String(metrics.website_leads)}
+                            hint="Open enquiries from the site"
+                        />
+                    </Link>
                 </div>
 
                 <div className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">

@@ -8,18 +8,22 @@ Laravel 13, Inertia.js 3, React 19 and TypeScript, Tailwind CSS, shadcn/ui and R
 
 ## Desk
 
-| Area           | What it holds                                                            |
-| -------------- | ------------------------------------------------------------------------ |
-| Dashboard      | Pipeline, collections, laboratory load, and work that needs a person     |
-| Leads          | Stages, follow-ups, and conversion into a customer                       |
-| Customers      | Profile, contacts, projects, tests, certificates, and the customer drive |
-| Projects       | Work and tasks for an engagement                                         |
-| Testing        | Which customer, which standard, which partner laboratory, at what price  |
-| Laboratories   | Standards each laboratory tests, with price and turnaround               |
-| Certifications | BIS, WPC, EPR and LMPC stages                                            |
-| Team           | Capacity and open work                                                   |
-| Finance        | Running letterhead quotation, PDF, invoices and payments                 |
-| Knowledge      | SOPs, technical notes and templates                                      |
+| Area           | What it holds                                                             |
+| -------------- | ------------------------------------------------------------------------- |
+| Dashboard      | Pipeline, collections, laboratory load, and work that needs a person      |
+| Leads          | Stages, follow-ups, and conversion into a customer                        |
+| Customers      | Profile, contacts, projects, tests, certificates, and the customer drive  |
+| Projects       | Work and tasks for an engagement                                          |
+| Testing        | Which customer, which standard, which partner laboratory, at what price   |
+| Laboratories   | Standards each laboratory tests, with price and turnaround                |
+| Certifications | BIS, WPC, EPR and LMPC stages                                             |
+| Team           | Capacity and open work                                                    |
+| Finance        | Running letterhead quotation, PDF, invoices and payments                  |
+| Quote library  | Formats imported from the Instacertify desk, priced onto the letterhead   |
+| Samples        | Where a customer's sample is, from awaited through the partner laboratory |
+| Documents      | Checklists requested from a customer                                      |
+| Calendar       | Tasks, follow-ups, samples and certificate dates for the team             |
+| Knowledge      | SOPs, technical notes and templates                                       |
 
 A customer drive is created with locked folders (Contracts, Test reports, Certificates, Artwork & labels, Correspondence, Quotations). Uploads stay on that customer. A quotation recalculates GST as lines change, downloads as a letterhead PDF, and can be filed into the Quotations folder.
 
@@ -67,3 +71,9 @@ php artisan schedule:work
 ```
 
 `meridian:dispatch-reminders` runs daily at 08:15 and queues follow-ups, tests due within three days, certificates expiring within 45 days, and overdue invoices.
+
+## Instacertify library
+
+`php artisan migrate --seed` also runs `meridian:import-library`, which loads the quotation formats, customers, leads and laboratory scopes exported from the Instacertify desk (`database/data/instacertify`). The command is safe to run again: records match on their original id. Portal passwords and share tokens are not part of the export.
+
+A website can post a lead to `POST /api/website/leads` with the header `X-Meridian-Token`. Set `WEBSITE_LEAD_TOKEN` in the environment. If the token is empty the endpoint stays closed. Send `website_lead_id` to update the same enquiry instead of creating a second one. The body may include `company`, `name`, `email`, `phone`, `whatsapp`, `city`, `message`, `project_type`, `request_category` and `estimated_value`. The response is `{ id, stage, website_lead_id }`.

@@ -1,0 +1,86 @@
+[
+    {
+        "name": "BIS",
+        "project_type_name": "BIS",
+        "is_active": 1,
+        "sort_order": 10,
+        "description": null
+    },
+    {
+        "name": "Testing",
+        "project_type_name": "Testing",
+        "is_active": 1,
+        "sort_order": 20,
+        "description": null
+    },
+    {
+        "name": "EPR",
+        "project_type_name": "EPR",
+        "is_active": 1,
+        "sort_order": 30,
+        "description": null
+    },
+    {
+        "name": "LMPC",
+        "project_type_name": "LMPC",
+        "is_active": 1,
+        "sort_order": 40,
+        "description": null
+    },
+    {
+        "name": "SABER",
+        "project_type_name": "SABER",
+        "is_active": 1,
+        "sort_order": 50,
+        "description": null
+    },
+    {
+        "name": "GMARK",
+        "project_type_name": "GMARK",
+        "is_active": 1,
+        "sort_order": 60,
+        "description": null
+    },
+    {
+        "name": "MSDS Authoring",
+        "project_type_name": "MSDS Authoring",
+        "is_active": 1,
+        "sort_order": 70,
+        "description": null
+    },
+    {
+        "name": "Certification",
+        "project_type_name": "Certification",
+        "is_active": 1,
+        "sort_order": 80,
+        "description": null
+    },
+    {
+        "name": "Consulting",
+        "project_type_name": "Consulting",
+        "is_active": 1,
+        "sort_order": 90,
+        "description": null
+    },
+    {
+        "name": "IMEI",
+        "project_type_name": "IMEI",
+        "is_active": 1,
+        "sort_order": 500,
+        "description": null
+    },
+    {
+        "name": "IMEI ICDR",
+        "project_type_name": "IMEI ICDR",
+        "is_active": 1,
+        "sort_order": 500,
+        "description": null
+    },
+    {
+        "name": "FMCS Renewal",
+        "project_type_name": "FMCS Renewal",
+        "is_active": 1,
+        "sort_order": 500,
+        "description": null
+    }
+]

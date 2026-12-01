@@ -24,6 +24,10 @@ use Illuminate\Support\Carbon;
  * @property int|null $owner_id
  * @property Carbon|null $since
  * @property string|null $notes
+ * @property string|null $external_id
+ * @property string|null $company_size
+ * @property string|null $country
+ * @property string|null $factory_address
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -32,6 +36,7 @@ class Customer extends Model
     protected $fillable = [
         'code', 'legal_name', 'brand_name', 'gstin', 'pan', 'industry', 'address_line',
         'city', 'state', 'pin', 'website', 'status', 'owner_id', 'since', 'notes',
+        'external_id', 'company_size', 'country', 'factory_address',
     ];
 
     /**

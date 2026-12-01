@@ -61,10 +61,16 @@ return [
 
     'project_statuses' => [
         'backlog' => 'Backlog',
+        'initiated' => 'Project initiated',
+        'documents' => 'Documents pending',
         'planned' => 'Planned',
-        'active' => 'Active',
-        'review' => 'Review',
-        'done' => 'Done',
+        'active' => 'In progress',
+        'sample' => 'Sample awaited',
+        'testing' => 'Testing',
+        'review' => 'Under review',
+        'report' => 'Report pending',
+        'done' => 'Completed',
+        'hold' => 'On hold',
         'cancelled' => 'Cancelled',
     ],
 
@@ -101,6 +107,24 @@ return [
         'pending' => 'Pending',
         'intact' => 'Intact',
         'damaged' => 'Damaged',
+    ],
+
+    'sample_statuses' => [
+        'awaited' => 'Awaited',
+        'received' => 'Received',
+        'in_transit' => 'In transit',
+        'at_office' => 'At office',
+        'at_lab' => 'At laboratory',
+        'reported' => 'Report in',
+        'discarded' => 'Discarded',
+    ],
+
+    'document_statuses' => [
+        'draft' => 'Draft',
+        'sent' => 'Sent',
+        'partial' => 'Partly received',
+        'review' => 'Under review',
+        'complete' => 'Complete',
     ],
 
     'quote_statuses' => [

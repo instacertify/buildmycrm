@@ -9,6 +9,7 @@ use App\Models\InvoiceItem;
 use App\Models\Payment;
 use App\Models\Project;
 use App\Models\Quotation;
+use App\Models\QuotationTemplate;
 use App\Services\QuoteWriter;
 use App\Support\ActivityLogger;
 use App\Support\AmountInWords;
@@ -54,12 +55,14 @@ class FinanceController extends Controller
         ]);
     }
 
-    public function createQuote(): Response
+    public function createQuote(Request $request): Response
     {
         $this->authorizeModule('finance', true);
+        $template = QuotationTemplate::query()->find($request->integer('template'));
 
         return Inertia::render('finance/quote', [
             'quotation' => null,
+            'template' => $template instanceof QuotationTemplate ? $this->templatePayload($template) : null,
             'customers' => $this->customers(),
             'projects' => Project::query()->get(['id', 'code', 'name', 'customer_id']),
             'offers' => $this->offers(),
@@ -249,6 +252,43 @@ class FinanceController extends Controller
         return Customer::query()->orderBy('brand_name')->get([
             'id', 'brand_name', 'legal_name', 'gstin', 'address_line', 'city', 'state', 'pin',
         ]);
+    }
+
+    /**
+     * @return array{id: int, name: string, subject: string, notes: string, items: list<array{description: string, qty: float, unit_price: float, tat_days: int}>}
+     */
+    private function templatePayload(QuotationTemplate $template): array
+    {
+        $items = [];
+
+        foreach ([...$template->cost_lines, ...$template->test_lines] as $line) {
+            $description = $line['particulars'] ?? $line['test_name'] ?? $line['description'] ?? $line['standard'] ?? null;
+            if (! is_string($description) || trim($description) === '') {
+                continue;
+            }
+            $qty = $line['qty'] ?? $line['samples'] ?? 1;
+            $price = $line['unit_price'] ?? 0;
+            $items[] = [
+                'description' => trim($description),
+                'qty' => is_numeric($qty) && (float) $qty > 0 ? (float) $qty : 1,
+                'unit_price' => is_numeric($price) ? (float) $price : 0,
+                'tat_days' => 0,
+            ];
+        }
+
+        if ($items === []) {
+            $items[] = ['description' => $template->name, 'qty' => 1.0, 'unit_price' => 0.0, 'tat_days' => 0];
+        }
+
+        $notes = trim(implode(' · ', array_filter([$template->family, $template->standard])));
+
+        return [
+            'id' => $template->id,
+            'name' => $template->name,
+            'subject' => $template->service_name ?: $template->name,
+            'notes' => $notes !== '' ? $notes : 'Priced from the quotation library.',
+            'items' => $items,
+        ];
     }
 
     /**

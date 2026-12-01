@@ -1,15 +1,19 @@
 <?php
 
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CertificationController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\DriveController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\KnowledgeController;
 use App\Http\Controllers\LabController;
 use App\Http\Controllers\LeadController;
+use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ReminderController;
+use App\Http\Controllers\SampleController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TestOrderController;
 use App\Models\DriveNode;
@@ -60,6 +64,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('certification-steps/{step}', [CertificationController::class, 'updateStep'])->name('certifications.steps.update');
 
     Route::get('team', [TeamController::class, 'index'])->name('team.index');
+    Route::get('calendar', [CalendarController::class, 'index'])->name('calendar.index');
+
+    Route::get('library', [LibraryController::class, 'index'])->name('library.index');
+    Route::get('library/{template}', [LibraryController::class, 'show'])->name('library.show');
+
+    Route::get('samples', [SampleController::class, 'index'])->name('samples.index');
+    Route::post('samples', [SampleController::class, 'store'])->name('samples.store');
+    Route::patch('samples/{sample}', [SampleController::class, 'update'])->name('samples.update');
+
+    Route::get('documents', [DocumentRequestController::class, 'index'])->name('documents.index');
+    Route::post('documents', [DocumentRequestController::class, 'store'])->name('documents.store');
+    Route::patch('documents/{documentRequest}', [DocumentRequestController::class, 'update'])->name('documents.update');
+    Route::patch('document-items/{documentRequestItem}', [DocumentRequestController::class, 'updateItem'])->name('documents.items.update');
 
     Route::get('finance', [FinanceController::class, 'index'])->name('finance.index');
     Route::get('finance/quotations/create', [FinanceController::class, 'createQuote'])->name('quotations.create');

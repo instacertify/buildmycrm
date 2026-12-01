@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\DocumentRequestItem;
 use App\Models\DriveNode;
 use App\Models\Invoice;
 use App\Models\Lab;
 use App\Models\LabPrice;
 use App\Models\Lead;
 use App\Models\Quotation;
+use App\Models\QuotationTemplate;
 use App\Models\Reminder;
 use App\Models\Standard;
 use App\Models\TestOrder;
@@ -20,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class MeridianOperationsTest extends TestCase
@@ -250,5 +253,106 @@ class MeridianOperationsTest extends TestCase
         $this->assertInstanceOf(Reminder::class, $reminder);
         $this->assertNotNull($reminder->dispatched_at);
         $this->assertSame($owner->id, $reminder->user_id);
+    }
+
+    public function test_the_instacertify_library_imports_once_and_the_website_can_post_a_lead(): void
+    {
+        $this->artisan('meridian:import-library')->assertSuccessful();
+        $templates = QuotationTemplate::query()->count();
+        $customers = Customer::query()->whereNotNull('external_id')->count();
+        $leads = Lead::query()->whereNotNull('external_id')->count();
+
+        $this->artisan('meridian:import-library')->assertSuccessful();
+
+        $this->assertGreaterThan(40, $templates);
+        $this->assertGreaterThan(50, $customers);
+        $this->assertGreaterThan(100, $leads);
+        $this->assertSame($templates, QuotationTemplate::query()->count());
+        $this->assertSame($customers, Customer::query()->whereNotNull('external_id')->count());
+        $this->assertSame($leads, Lead::query()->whereNotNull('external_id')->count());
+
+        $director = User::factory()->create(['role' => 'director']);
+        $this->actingAs($director)->get(route('library.index'))->assertOk();
+        $this->actingAs($director)->get(route('calendar.index'))->assertOk();
+
+        $template = QuotationTemplate::query()->where('name', 'BEE Star Label Consultancy')->first();
+        $this->assertInstanceOf(QuotationTemplate::class, $template);
+        $this->actingAs($director)
+            ->get(route('quotations.create', ['template' => $template->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('template.name', 'BEE Star Label Consultancy')
+                ->has('template.items'));
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'website_lead_id' => 'web-100',
+        ])->assertStatus(503);
+
+        config(['services.website_lead.token' => 'desk-token']);
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'name' => 'Asha Menon',
+            'website_lead_id' => 'web-100',
+            'project_type' => 'BIS',
+            'estimated_value' => 48000,
+        ])->assertUnauthorized();
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'name' => 'Asha Menon',
+            'website_lead_id' => 'web-100',
+            'project_type' => 'BIS',
+            'estimated_value' => 48000,
+        ], ['X-Meridian-Token' => 'desk-token'])->assertOk()->assertJsonPath('stage', 'new');
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'name' => 'Asha Menon',
+            'website_lead_id' => 'web-100',
+        ], ['X-Meridian-Token' => 'desk-token'])->assertOk();
+
+        $this->assertSame(1, Lead::query()->where('website_lead_id', 'web-100')->count());
+    }
+
+    public function test_a_sample_and_a_document_request_can_be_logged(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-090',
+            'legal_name' => 'Northwind Fans Private Limited',
+            'brand_name' => 'Northwind',
+            'status' => 'active',
+            'city' => 'Gurugram',
+        ]);
+
+        $this->actingAs($director)->post(route('samples.store'), [
+            'customer_id' => $customer->id,
+            'description' => 'Two sealed adaptors',
+            'status' => 'awaited',
+            'condition' => 'pending',
+            'quantity' => 2,
+            'expected_on' => now()->addDays(3)->toDateString(),
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('samples', ['description' => 'Two sealed adaptors', 'status' => 'awaited']);
+        $this->actingAs($director)->get(route('samples.index'))->assertOk();
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $customer->id,
+            'title' => 'BIS file',
+            'items' => ['GST certificate', 'Brand authorisation'],
+        ])->assertRedirect();
+
+        $item = DocumentRequestItem::query()->first();
+        $this->assertInstanceOf(DocumentRequestItem::class, $item);
+
+        $this->actingAs($director)
+            ->patch(route('documents.items.update', $item), ['received' => true])
+            ->assertRedirect();
+
+        $this->assertTrue($item->fresh()?->received);
+        $this->actingAs($director)->get(route('documents.index'))->assertOk();
     }
 }

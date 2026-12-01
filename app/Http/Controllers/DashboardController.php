@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\AuthorizesModules;
 use App\Models\Activity;
 use App\Models\Certification;
+use App\Models\DocumentRequest;
 use App\Models\Invoice;
 use App\Models\Lab;
 use App\Models\Lead;
 use App\Models\Payment;
+use App\Models\QuotationTemplate;
 use App\Models\Reminder;
+use App\Models\Sample;
 use App\Models\TestOrder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -116,6 +119,42 @@ class DashboardController extends Controller
                 ];
             });
 
+        Sample::query()
+            ->with('customer:id,brand_name')
+            ->whereNotIn('status', ['reported', 'discarded'])
+            ->whereNotNull('expected_on')
+            ->whereDate('expected_on', '<=', today()->addDays(7)->toDateString())
+            ->orderBy('expected_on')
+            ->limit(4)
+            ->get()
+            ->each(function (Sample $sample) use (&$attention): void {
+                $attention[] = [
+                    'kind' => 'Sample',
+                    'title' => $sample->code.' · '.$sample->customer->brand_name,
+                    'meta' => 'Expected '.$sample->expected_on?->format('d M'),
+                    'href' => '/samples',
+                    'tone' => 'amber',
+                ];
+            });
+
+        DocumentRequest::query()
+            ->with('customer:id,brand_name')
+            ->where('status', '!=', 'complete')
+            ->whereNotNull('due_on')
+            ->whereDate('due_on', '<=', today()->addDays(7)->toDateString())
+            ->orderBy('due_on')
+            ->limit(4)
+            ->get()
+            ->each(function (DocumentRequest $request) use (&$attention): void {
+                $attention[] = [
+                    'kind' => 'Documents',
+                    'title' => $request->code.' · '.$request->customer->brand_name,
+                    'meta' => 'Due '.$request->due_on?->format('d M'),
+                    'href' => '/documents',
+                    'tone' => 'sky',
+                ];
+            });
+
         $invoices->filter(fn (Invoice $invoice): bool => $invoice->display_status === 'overdue')
             ->take(4)
             ->each(function (Invoice $invoice) use (&$attention): void {
@@ -155,6 +194,10 @@ class DashboardController extends Controller
                 'outstanding' => $outstanding,
                 'overdue_invoices' => $overdueCount,
                 'expiring_certs' => $expiring,
+                'formats' => QuotationTemplate::query()->where('active', true)->count(),
+                'open_samples' => Sample::query()->whereNotIn('status', ['reported', 'discarded'])->count(),
+                'open_documents' => DocumentRequest::query()->where('status', '!=', 'complete')->count(),
+                'website_leads' => Lead::query()->where('source', 'website')->whereIn('stage', $openStages)->count(),
             ],
             'months' => $months,
             'pipeline' => $pipeline,

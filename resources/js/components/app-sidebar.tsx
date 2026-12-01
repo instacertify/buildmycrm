@@ -1,13 +1,17 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     BadgeCheck,
+    BookMarked,
     BookOpen,
     Building2,
+    CalendarDays,
+    Files,
     FlaskConical,
     FolderKanban,
     LayoutDashboard,
     Library,
     Microscope,
+    Package,
     Target,
     Users,
     Wallet,
@@ -48,6 +52,12 @@ const groups: { label: string; items: Item[] }[] = [
                 module: 'customers',
             },
             {
+                title: 'Document requests',
+                href: '/documents',
+                icon: Files,
+                module: 'customers',
+            },
+            {
                 title: 'Projects',
                 href: '/projects',
                 icon: FolderKanban,
@@ -62,6 +72,12 @@ const groups: { label: string; items: Item[] }[] = [
                 title: 'Testing',
                 href: '/testing',
                 icon: FlaskConical,
+                module: 'testing',
+            },
+            {
+                title: 'Samples',
+                href: '/samples',
+                icon: Package,
                 module: 'testing',
             },
             {
@@ -83,9 +99,21 @@ const groups: { label: string; items: Item[] }[] = [
         items: [
             { title: 'Team', href: '/team', icon: Users, module: 'team' },
             {
+                title: 'Calendar',
+                href: '/calendar',
+                icon: CalendarDays,
+                module: 'team',
+            },
+            {
                 title: 'Finance',
                 href: '/finance',
                 icon: Wallet,
+                module: 'finance',
+            },
+            {
+                title: 'Quote library',
+                href: '/library',
+                icon: BookMarked,
                 module: 'finance',
             },
             {

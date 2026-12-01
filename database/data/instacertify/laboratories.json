@@ -1,0 +1,140 @@
+[
+    {
+        "external_id": "LAB-0001",
+        "name": "tEST LAB",
+        "initials": null,
+        "status": "Active",
+        "city": null,
+        "state": null,
+        "address": null,
+        "contact_person": null,
+        "phone": null,
+        "email": null,
+        "website": null,
+        "accreditation": null,
+        "scope_summary": "NABL",
+        "remarks": "sdasd",
+        "scopes": [
+            {
+                "test_name": "emc",
+                "standard": "623442",
+                "description": null,
+                "category": "",
+                "purchase_price": 32000.0,
+                "selling_price": 500000.0,
+                "currency": "INR",
+                "active": true
+            },
+            {
+                "test_name": "RF",
+                "standard": "523523",
+                "description": null,
+                "category": "",
+                "purchase_price": 0.0,
+                "selling_price": 0.0,
+                "currency": "INR",
+                "active": true
+            }
+        ]
+    },
+    {
+        "external_id": "LAB-0002",
+        "name": "TEST 2 ",
+        "initials": null,
+        "status": "Active",
+        "city": null,
+        "state": null,
+        "address": null,
+        "contact_person": null,
+        "phone": null,
+        "email": null,
+        "website": null,
+        "accreditation": "TILL 2028",
+        "scope_summary": "NABL ",
+        "remarks": null,
+        "scopes": [
+            {
+                "test_name": "EMC",
+                "standard": "5345",
+                "description": null,
+                "category": null,
+                "purchase_price": 50000.0,
+                "selling_price": 60000.0,
+                "currency": "INR",
+                "active": true
+            },
+            {
+                "test_name": "RF",
+                "standard": "542342",
+                "description": null,
+                "category": null,
+                "purchase_price": 345345.0,
+                "selling_price": 4524553.0,
+                "currency": "INR",
+                "active": true
+            }
+        ]
+    },
+    {
+        "external_id": "LAB-0003",
+        "name": "Marquistech ",
+        "initials": "MARQ",
+        "status": "Active",
+        "city": null,
+        "state": null,
+        "address": null,
+        "contact_person": null,
+        "phone": null,
+        "email": null,
+        "website": null,
+        "accreditation": null,
+        "scope_summary": null,
+        "remarks": null,
+        "scopes": []
+    },
+    {
+        "external_id": "LAB-0004",
+        "name": "OHM LABORATORY",
+        "initials": "OL",
+        "status": "Active",
+        "city": "Greater Noida",
+        "state": null,
+        "address": "",
+        "contact_person": "Mrs. Neha",
+        "phone": "",
+        "email": "",
+        "website": "",
+        "accreditation": null,
+        "scope_summary": "Cosmetics",
+        "remarks": null,
+        "scopes": []
+    },
+    {
+        "external_id": "LAB-0005",
+        "name": "OHM LABORATORY",
+        "initials": "OHM",
+        "status": "Active",
+        "city": null,
+        "state": null,
+        "address": "Plot No. 281, Udyog Kendra 2, Ecotech III, Greater Noida, Tusyana, Uttar Pradesh 201306",
+        "contact_person": null,
+        "phone": null,
+        "email": null,
+        "website": null,
+        "accreditation": "NABL Approved ",
+        "scope_summary": "Cosmetics",
+        "remarks": null,
+        "scopes": [
+            {
+                "test_name": "Cosmetic testing",
+                "standard": null,
+                "description": null,
+                "category": "Cosmetic ",
+                "purchase_price": 0.0,
+                "selling_price": 0.0,
+                "currency": "INR",
+                "active": true
+            }
+        ]
+    }
+]

@@ -30,6 +30,8 @@ export type Catalog = {
     health: Record<string, string>;
     test_statuses: Record<string, string>;
     sample_conditions: Record<string, string>;
+    sample_statuses: Record<string, string>;
+    document_statuses: Record<string, string>;
     quote_statuses: Record<string, string>;
     invoice_statuses: Record<string, string>;
     payment_methods: Record<string, string>;

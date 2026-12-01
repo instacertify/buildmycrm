@@ -51,6 +51,20 @@ const tones: Record<string, string> = {
     intact: 'bg-emerald-50 text-emerald-800',
     damaged: 'bg-rose-50 text-rose-700',
     pending: 'bg-amber-50 text-amber-800',
+    initiated: 'bg-sky-50 text-sky-800',
+    sample: 'bg-amber-50 text-amber-800',
+    report: 'bg-orange-50 text-orange-800',
+    hold: 'bg-zinc-100 text-zinc-600',
+    awaited: 'bg-amber-50 text-amber-800',
+    received: 'bg-sky-50 text-sky-800',
+    in_transit: 'bg-violet-50 text-violet-800',
+    at_office: 'bg-slate-100 text-slate-700',
+    reported: 'bg-emerald-50 text-emerald-800',
+    discarded: 'bg-zinc-100 text-zinc-500',
+    complete: 'bg-emerald-50 text-emerald-800',
+    task: 'bg-slate-100 text-slate-700',
+    'follow-up': 'bg-amber-50 text-amber-800',
+    certificate: 'bg-violet-50 text-violet-800',
 };
 
 export function StatusPill({

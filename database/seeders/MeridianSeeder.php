@@ -46,6 +46,7 @@ class MeridianSeeder extends Seeder
         $this->invoices($quotes);
         $this->knowledge($users['meera']);
         $this->fileLetterhead($quotes[0] ?? null, $users['meera']);
+        $this->command?->call('meridian:import-library');
     }
 
     /**
