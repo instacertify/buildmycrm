@@ -1,5 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Letterhead } from '@/components/meridian/letterhead';
@@ -47,6 +48,7 @@ type Quote = {
     issue_date: string;
     valid_until: string;
     subject: string;
+    work_category_id: number | null;
     notes: string | null;
     terms: string | null;
     items: QuoteItem[];
@@ -65,6 +67,7 @@ const line = z.object({
 const schema = z.object({
     customer_id: z.coerce.number().int().positive(),
     project_id: z.string().optional(),
+    work_category_id: z.string().optional(),
     status: z.string().min(1),
     issue_date: z.string().min(1),
     valid_until: z.string().min(1),
@@ -94,12 +97,16 @@ export default function QuotePage({
     customers,
     projects,
     offers,
+    categories,
+    director,
     template = null,
 }: {
     quotation: Quote | null;
     customers: Customer[];
     projects: { id: number; code: string; name: string; customer_id: number }[];
     offers: Offer[];
+    categories: { id: number; name: string }[];
+    director: boolean;
     template?: LibraryTemplate | null;
 }) {
     const { catalog, firm, auth } = usePage().props;
@@ -108,6 +115,8 @@ export default function QuotePage({
     const later = new Date(Date.now() + 30 * 86400000)
         .toISOString()
         .slice(0, 10);
+    const [categoryName, setCategoryName] = useState('');
+    const [categoryRate, setCategoryRate] = useState('');
     const form = useForm<FormValues, unknown, QuoteValues>({
         resolver: zodResolver(schema),
         defaultValues: quotation
@@ -115,6 +124,9 @@ export default function QuotePage({
                   customer_id: quotation.customer_id,
                   project_id: quotation.project_id
                       ? String(quotation.project_id)
+                      : '',
+                  work_category_id: quotation.work_category_id
+                      ? String(quotation.work_category_id)
                       : '',
                   status: quotation.status,
                   issue_date: quotation.issue_date.slice(0, 10),
@@ -136,6 +148,7 @@ export default function QuotePage({
             : {
                   customer_id: customers[0]?.id ?? 0,
                   project_id: '',
+                  work_category_id: '',
                   status: 'draft',
                   issue_date: today,
                   valid_until: later,
@@ -178,6 +191,7 @@ export default function QuotePage({
         return {
             ...data,
             project_id: data.project_id || null,
+            work_category_id: data.work_category_id || null,
             items: data.items.map((item) => ({
                 ...item,
                 standard_id: item.standard_id || null,
@@ -251,6 +265,57 @@ export default function QuotePage({
                     })}
                 >
                     <div className="space-y-4">
+                        {director ? (
+                            <div
+                                className="grid gap-3 rounded-md border bg-card p-3 sm:grid-cols-[1fr_160px_auto]"
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                    }
+                                }}
+                            >
+                                <Input
+                                    value={categoryName}
+                                    placeholder="New category of work"
+                                    onChange={(event) =>
+                                        setCategoryName(event.target.value)
+                                    }
+                                />
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={categoryRate}
+                                    placeholder="Admin price / hour"
+                                    onChange={(event) =>
+                                        setCategoryRate(event.target.value)
+                                    }
+                                />
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() =>
+                                        router.post(
+                                            '/work-categories',
+                                            {
+                                                name: categoryName,
+                                                hourly_rate: categoryRate,
+                                            },
+                                            {
+                                                preserveState: true,
+                                                preserveScroll: true,
+                                                onSuccess: () => {
+                                                    setCategoryName('');
+                                                    setCategoryRate('');
+                                                },
+                                            },
+                                        )
+                                    }
+                                >
+                                    Add category
+                                </Button>
+                            </div>
+                        ) : null}
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field
                                 label="Customer"
@@ -289,6 +354,22 @@ export default function QuotePage({
                                                 {project.code} · {project.name}
                                             </option>
                                         ))}
+                                </select>
+                            </Field>
+                            <Field label="Category of work">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('work_category_id')}
+                                >
+                                    <option value="">None</option>
+                                    {categories.map((category) => (
+                                        <option
+                                            key={category.id}
+                                            value={category.id}
+                                        >
+                                            {category.name}
+                                        </option>
+                                    ))}
                                 </select>
                             </Field>
                             <Field

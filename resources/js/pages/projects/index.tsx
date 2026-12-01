@@ -12,7 +12,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, labelOf, useCan } from '@/lib/crm';
+import { controlClass, inr, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Project = {
@@ -28,6 +28,12 @@ type Project = {
     done_tasks_count: number;
     customer?: { brand_name: string } | null;
     owner?: { name: string } | null;
+    work_category?: { id: number; name: string } | null;
+};
+type WorkCategory = {
+    id: number;
+    name: string;
+    hourly_rate?: number;
 };
 
 const schema = z.object({
@@ -38,6 +44,7 @@ const schema = z.object({
     priority: z.string().min(1),
     health: z.string().min(1),
     owner_id: z.coerce.number().int().positive(),
+    work_category_id: z.string().optional(),
     target_date: z.string().optional(),
 });
 
@@ -45,14 +52,20 @@ export default function ProjectsIndex({
     projects,
     customers,
     people,
+    categories,
+    director,
 }: {
     projects: Project[];
     customers: { id: number; brand_name: string }[];
     people: Person[];
+    categories: WorkCategory[];
+    director: boolean;
 }) {
     const { catalog, auth } = usePage().props;
     const can = useCan('projects');
     const [open, setOpen] = useState(false);
+    const [categoryName, setCategoryName] = useState('');
+    const [categoryRate, setCategoryRate] = useState('');
     const form = useForm<
         z.input<typeof schema>,
         unknown,
@@ -67,6 +80,7 @@ export default function ProjectsIndex({
             priority: 'medium',
             health: 'on_track',
             owner_id: auth.user?.id ?? people[0]?.id ?? 1,
+            work_category_id: '',
             target_date: '',
         },
     });
@@ -86,6 +100,102 @@ export default function ProjectsIndex({
                     ) : null
                 }
             >
+                {director ? (
+                    <Panel className="space-y-3 p-4">
+                        <div>
+                            <h2 className="text-sm font-semibold">
+                                Categories of work
+                            </h2>
+                            <p className="text-xs text-muted-foreground">
+                                The hourly price is the admin rate. Only you can
+                                see it, and it prices the hours logged on a
+                                project.
+                            </p>
+                        </div>
+                        <form
+                            className="grid gap-3 sm:grid-cols-[1fr_160px_auto]"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                router.post(
+                                    '/work-categories',
+                                    {
+                                        name: categoryName,
+                                        hourly_rate: categoryRate,
+                                    },
+                                    {
+                                        preserveScroll: true,
+                                        onSuccess: () => {
+                                            setCategoryName('');
+                                            setCategoryRate('');
+                                        },
+                                    },
+                                );
+                            }}
+                        >
+                            <Input
+                                value={categoryName}
+                                placeholder="Category name"
+                                onChange={(event) =>
+                                    setCategoryName(event.target.value)
+                                }
+                            />
+                            <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={categoryRate}
+                                placeholder="Price per hour"
+                                onChange={(event) =>
+                                    setCategoryRate(event.target.value)
+                                }
+                            />
+                            <Button type="submit">Add category</Button>
+                        </form>
+                        <div className="space-y-2">
+                            {categories.map((category) => (
+                                <form
+                                    key={category.id}
+                                    className="flex items-center justify-between gap-3 text-sm"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        const rate = new FormData(
+                                            event.currentTarget,
+                                        ).get('hourly_rate');
+                                        router.patch(
+                                            `/work-categories/${category.id}`,
+                                            { hourly_rate: rate },
+                                            { preserveScroll: true },
+                                        );
+                                    }}
+                                >
+                                    <span>{category.name}</span>
+                                    <span className="flex items-center gap-2">
+                                        <Input
+                                            name="hourly_rate"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            className="h-8 w-28"
+                                            defaultValue={category.hourly_rate}
+                                            aria-label={`${category.name} price per hour`}
+                                        />
+                                        <span className="text-xs text-muted-foreground">
+                                            {inr(category.hourly_rate ?? 0)} /
+                                            hour
+                                        </span>
+                                        <Button
+                                            type="submit"
+                                            variant="outline"
+                                            size="sm"
+                                        >
+                                            Save price
+                                        </Button>
+                                    </span>
+                                </form>
+                            ))}
+                        </div>
+                    </Panel>
+                ) : null}
                 {Object.entries(catalog.project_statuses).map(
                     ([status, label]) => {
                         const rows = projects.filter(
@@ -119,6 +229,9 @@ export default function ProjectsIndex({
                                                         project.customer
                                                             ?.brand_name
                                                     }
+                                                    {project.work_category
+                                                        ? ` · ${project.work_category.name}`
+                                                        : ''}
                                                 </span>
                                             </span>
                                             <StatusPill
@@ -154,6 +267,8 @@ export default function ProjectsIndex({
                             router.post('/projects', {
                                 ...values,
                                 target_date: values.target_date || null,
+                                work_category_id:
+                                    values.work_category_id || null,
                             }),
                         )}
                     >
@@ -180,6 +295,22 @@ export default function ProjectsIndex({
                         </Field>
                         <Field label="Summary">
                             <Input {...form.register('summary')} />
+                        </Field>
+                        <Field label="Category of work">
+                            <select
+                                className={controlClass}
+                                {...form.register('work_category_id')}
+                            >
+                                <option value="">None</option>
+                                {categories.map((category) => (
+                                    <option
+                                        key={category.id}
+                                        value={category.id}
+                                    >
+                                        {category.name}
+                                    </option>
+                                ))}
+                            </select>
                         </Field>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field label="Status">

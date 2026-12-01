@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\QuotationTemplate;
+use App\Models\WorkCategory;
 use App\Services\Ledger;
 use App\Services\QuoteWriter;
 use App\Support\ActivityLogger;
@@ -63,7 +64,7 @@ class FinanceController extends Controller
 
     public function createQuote(Request $request): Response
     {
-        $this->authorizeModule('finance', true);
+        $user = $this->authorizeModule('finance', true);
         $template = QuotationTemplate::query()->find($request->integer('template'));
 
         return Inertia::render('finance/quote', [
@@ -72,6 +73,8 @@ class FinanceController extends Controller
             'customers' => $this->customers(),
             'projects' => Project::query()->get(['id', 'code', 'name', 'customer_id']),
             'offers' => $this->offers(),
+            'categories' => $this->workCategories(),
+            'director' => $user->role === 'director',
             'words' => AmountInWords::rupees(0),
         ]);
     }
@@ -88,7 +91,7 @@ class FinanceController extends Controller
 
     public function editQuote(Quotation $quotation): Response
     {
-        $this->authorizeModule('finance');
+        $user = $this->authorizeModule('finance');
         $quotation->load(['items.standard:id,code,title', 'items.lab:id,name', 'customer', 'owner:id,name']);
 
         return Inertia::render('finance/quote', [
@@ -96,6 +99,8 @@ class FinanceController extends Controller
             'customers' => $this->customers(),
             'projects' => Project::query()->get(['id', 'code', 'name', 'customer_id']),
             'offers' => $this->offers(),
+            'categories' => $this->workCategories(),
+            'director' => $user->role === 'director',
             'words' => AmountInWords::rupees((float) $quotation->total),
         ]);
     }
@@ -256,6 +261,7 @@ class FinanceController extends Controller
             'status' => ['required', Catalog::in('quote_statuses')],
             'issue_date' => ['required', 'date'],
             'valid_until' => ['required', 'date', 'after_or_equal:issue_date'],
+            'work_category_id' => ['nullable', 'exists:work_categories,id'],
             'subject' => ['required', 'string', 'max:180'],
             'notes' => ['nullable', 'string'],
             'terms' => ['nullable', 'string'],
@@ -267,6 +273,26 @@ class FinanceController extends Controller
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'items.*.tat_days' => ['nullable', 'integer', 'min:0', 'max:180'],
         ]);
+    }
+
+    /**
+     * Category names only. The hourly rate never leaves the project page, and only for a director.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    private function workCategories(): array
+    {
+        $rows = WorkCategory::query()
+            ->where('active', true)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (WorkCategory $category): array => [
+                'id' => $category->id,
+                'name' => $category->name,
+            ])
+            ->all();
+
+        return array_values($rows);
     }
 
     /**

@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
  * @property string $number
  * @property int $customer_id
  * @property int|null $project_id
+ * @property int|null $work_category_id
  * @property int|null $owner_id
  * @property string $status
  * @property Carbon $issue_date
@@ -38,7 +39,7 @@ use Illuminate\Support\Carbon;
 class Quotation extends Model
 {
     protected $fillable = [
-        'number', 'customer_id', 'project_id', 'owner_id', 'status', 'issue_date', 'valid_until',
+        'number', 'customer_id', 'project_id', 'work_category_id', 'owner_id', 'status', 'issue_date', 'valid_until',
         'subject', 'notes', 'terms', 'subtotal', 'tax_rate', 'tax_amount', 'total',
         'place_of_supply', 'gst_code', 'supply_kind',
         'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',

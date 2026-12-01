@@ -65,6 +65,7 @@ class QuoteWriter
             $quotation->fill([
                 'customer_id' => $data['customer_id'],
                 'project_id' => $projectId,
+                'work_category_id' => $this->nullableInt($data['work_category_id'] ?? null),
                 'status' => $data['status'],
                 'issue_date' => $data['issue_date'],
                 'valid_until' => $data['valid_until'],

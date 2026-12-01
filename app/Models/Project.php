@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string $priority
  * @property string $health
  * @property int|null $owner_id
+ * @property int|null $work_category_id
  * @property Carbon|null $start_date
  * @property Carbon|null $target_date
  * @property Carbon|null $delivered_on
@@ -32,7 +33,7 @@ class Project extends Model
 {
     protected $fillable = [
         'customer_id', 'code', 'name', 'summary', 'status', 'priority', 'health',
-        'owner_id', 'start_date', 'target_date', 'delivered_on', 'requires_renewal',
+        'owner_id', 'work_category_id', 'start_date', 'target_date', 'delivered_on', 'requires_renewal',
         'renewal_months', 'renewal_on', 'renewal_until', 'renewal_opened_for',
     ];
 
@@ -75,5 +76,21 @@ class Project extends Model
     public function tasks(): HasMany
     {
         return $this->hasMany(ProjectTask::class);
+    }
+
+    /**
+     * @return BelongsTo<WorkCategory, $this>
+     */
+    public function workCategory(): BelongsTo
+    {
+        return $this->belongsTo(WorkCategory::class);
+    }
+
+    /**
+     * @return HasMany<ProjectTimeEntry, $this>
+     */
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(ProjectTimeEntry::class);
     }
 }

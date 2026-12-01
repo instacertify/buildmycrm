@@ -16,6 +16,7 @@ use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\SampleController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TestOrderController;
+use App\Http\Controllers\WorkCategoryController;
 use App\Models\DriveNode;
 use Illuminate\Support\Facades\Route;
 
@@ -47,6 +48,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
     Route::patch('projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
     Route::post('projects/{project}/tasks', [ProjectController::class, 'storeTask'])->name('projects.tasks.store');
+    Route::post('projects/{project}/time', [ProjectController::class, 'storeTime'])->name('projects.time.store');
+    Route::post('work-categories', [WorkCategoryController::class, 'store'])->name('work-categories.store');
+    Route::patch('work-categories/{category}', [WorkCategoryController::class, 'update'])->name('work-categories.update');
     Route::patch('tasks/{task}', [ProjectController::class, 'updateTask'])->name('tasks.update');
 
     Route::get('testing', [TestOrderController::class, 'index'])->name('testing.index');

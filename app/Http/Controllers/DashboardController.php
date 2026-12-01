@@ -10,10 +10,10 @@ use App\Models\Invoice;
 use App\Models\Lab;
 use App\Models\Lead;
 use App\Models\Payment;
-use App\Models\QuotationTemplate;
-use App\Models\Reminder;
 use App\Models\Project;
 use App\Models\ProjectTask;
+use App\Models\QuotationTemplate;
+use App\Models\Reminder;
 use App\Models\Sample;
 use App\Models\Standard;
 use App\Models\TestOrder;
@@ -204,11 +204,11 @@ class DashboardController extends Controller
                         $standard = $order->standard;
 
                         return [
-                        'id' => $order->id,
-                        'title' => $order->code.' · '.($standard instanceof Standard ? $standard->code : 'Test'),
-                        'meta' => $order->customer->brand_name,
-                        'status' => $order->status,
-                        'due' => $order->due_on?->toDateString(),
+                            'id' => $order->id,
+                            'title' => $order->code.' · '.($standard instanceof Standard ? $standard->code : 'Test'),
+                            'meta' => $order->customer->brand_name,
+                            'status' => $order->status,
+                            'due' => $order->due_on?->toDateString(),
                         ];
                     })
                     ->all();
@@ -224,12 +224,12 @@ class DashboardController extends Controller
                         $project = $task->project;
 
                         return [
-                        'id' => $task->id,
-                        'title' => $task->title,
-                        'meta' => $project instanceof Project ? $project->code : '',
-                        'status' => $task->status,
-                        'due' => $task->due_date?->toDateString(),
-                        'href' => '/projects/'.$task->project_id,
+                            'id' => $task->id,
+                            'title' => $task->title,
+                            'meta' => $project instanceof Project ? $project->code : '',
+                            'status' => $task->status,
+                            'due' => $task->due_date?->toDateString(),
+                            'href' => '/projects/'.$task->project_id,
                         ];
                     })
                     ->all();

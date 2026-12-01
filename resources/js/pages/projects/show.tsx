@@ -14,7 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, labelOf, useCan } from '@/lib/crm';
+import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Task = {
@@ -34,6 +34,7 @@ type Project = {
     priority: string;
     health: string;
     owner_id: number;
+    work_category_id: number | null;
     target_date: string | null;
     requires_renewal: boolean;
     renewal_months: number;
@@ -42,6 +43,21 @@ type Project = {
     customer?: { id: number; brand_name: string; code: string } | null;
     owner?: { name: string } | null;
     tasks: Task[];
+    work_category?: { id: number; name: string } | null;
+};
+type WorkCategory = { id: number; name: string };
+type TimeEntry = {
+    id: number;
+    hours: number;
+    note: string | null;
+    worked_on: string | null;
+    user: string | null;
+};
+type ProjectTime = {
+    hours: number;
+    rate: number | null;
+    value: number | null;
+    entries: TimeEntry[];
 };
 
 const schema = z.object({
@@ -54,12 +70,20 @@ const schema = z.object({
 export default function ProjectShow({
     project,
     people,
+    categories,
+    director,
+    time,
 }: {
     project: Project;
     people: Person[];
+    categories: WorkCategory[];
+    director: boolean;
+    time: ProjectTime;
 }) {
     const { catalog } = usePage().props;
     const can = useCan('projects');
+    const [hours, setHours] = useState('');
+    const [note, setNote] = useState('');
     const form = useForm({
         resolver: zodResolver(schema),
         defaultValues: {
@@ -218,91 +242,257 @@ export default function ProjectShow({
                             </form>
                         ) : null}
                     </Panel>
-                    <Panel className="space-y-3 p-4 text-sm">
-                        <Field label="Status">
-                            <select
-                                className={controlClass}
-                                disabled={!can.write}
-                                value={project.status}
-                                onChange={(event) => {
-                                    if (event.target.value === 'delivered') {
-                                        askRenewal();
-                                        return;
+                    <div className="space-y-4">
+                        <Panel className="space-y-3 p-4">
+                            <div className="flex items-end justify-between gap-3">
+                                <div>
+                                    <h2 className="text-sm font-semibold">
+                                        Time on this project
+                                    </h2>
+                                    <p className="text-xs text-muted-foreground">
+                                        {time.hours} hours logged
+                                        {project.work_category
+                                            ? ` · ${project.work_category.name}`
+                                            : ''}
+                                    </p>
+                                </div>
+                                {director &&
+                                time.rate !== null &&
+                                time.value !== null ? (
+                                    <p className="text-right text-sm">
+                                        <span className="block font-semibold">
+                                            {inr(time.value)}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {inr(time.rate)} an hour
+                                        </span>
+                                    </p>
+                                ) : null}
+                            </div>
+                            {director && time.rate === null ? (
+                                <p className="text-xs text-muted-foreground">
+                                    Choose a category of work to price these
+                                    hours at the admin rate.
+                                </p>
+                            ) : null}
+                            {director &&
+                            project.work_category_id &&
+                            time.rate !== null ? (
+                                <form
+                                    className="flex items-end gap-2"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        const price = new FormData(
+                                            event.currentTarget,
+                                        ).get('hourly_rate');
+                                        router.patch(
+                                            `/work-categories/${project.work_category_id}`,
+                                            { hourly_rate: price },
+                                            { preserveScroll: true },
+                                        );
+                                    }}
+                                >
+                                    <Field label="Admin price per hour">
+                                        <Input
+                                            key={`${project.work_category_id}-${time.rate}`}
+                                            name="hourly_rate"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            defaultValue={time.rate ?? ''}
+                                        />
+                                    </Field>
+                                    <Button type="submit" variant="outline">
+                                        Set price
+                                    </Button>
+                                </form>
+                            ) : null}
+                            {can.write ? (
+                                <form
+                                    className="grid gap-2"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        router.post(
+                                            `/projects/${project.id}/time`,
+                                            { hours, note },
+                                            {
+                                                preserveScroll: true,
+                                                onSuccess: () => {
+                                                    setHours('');
+                                                    setNote('');
+                                                },
+                                            },
+                                        );
+                                    }}
+                                >
+                                    <Input
+                                        type="number"
+                                        min="0.25"
+                                        max="24"
+                                        step="0.25"
+                                        placeholder="Hours"
+                                        value={hours}
+                                        aria-label="Hours on this update"
+                                        onChange={(event) =>
+                                            setHours(event.target.value)
+                                        }
+                                    />
+                                    <Input
+                                        placeholder="What this update covered"
+                                        value={note}
+                                        aria-label="Note for this update"
+                                        onChange={(event) =>
+                                            setNote(event.target.value)
+                                        }
+                                    />
+                                    <Button type="submit">Log time</Button>
+                                </form>
+                            ) : null}
+                            <div className="space-y-1 text-sm">
+                                {time.entries.map((entry) => (
+                                    <div
+                                        key={entry.id}
+                                        className="flex justify-between gap-3 border-b py-1 last:border-b-0"
+                                    >
+                                        <span>
+                                            <span className="font-medium">
+                                                {entry.user}
+                                            </span>
+                                            {entry.note ? (
+                                                <span className="text-muted-foreground">
+                                                    {' '}
+                                                    · {entry.note}
+                                                </span>
+                                            ) : null}
+                                        </span>
+                                        <span className="shrink-0 text-muted-foreground">
+                                            {entry.hours} h
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </Panel>
+                        <Panel className="space-y-3 p-4 text-sm">
+                            <Field label="Category of work">
+                                <select
+                                    className={controlClass}
+                                    disabled={!can.write}
+                                    value={
+                                        project.work_category_id
+                                            ? String(project.work_category_id)
+                                            : ''
                                     }
-                                    save({
-                                        status: event.target.value,
-                                        requires_renewal: false,
-                                    });
-                                }}
-                            >
-                                {Object.entries(catalog.project_statuses).map(
-                                    ([key, label]) => (
+                                    onChange={(event) =>
+                                        save({
+                                            work_category_id:
+                                                event.target.value || null,
+                                        })
+                                    }
+                                >
+                                    <option value="">None</option>
+                                    {categories.map((category) => (
+                                        <option
+                                            key={category.id}
+                                            value={category.id}
+                                        >
+                                            {category.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Status">
+                                <select
+                                    className={controlClass}
+                                    disabled={!can.write}
+                                    value={project.status}
+                                    onChange={(event) => {
+                                        if (
+                                            event.target.value === 'delivered'
+                                        ) {
+                                            askRenewal();
+                                            return;
+                                        }
+                                        save({
+                                            status: event.target.value,
+                                            requires_renewal: false,
+                                        });
+                                    }}
+                                >
+                                    {Object.entries(
+                                        catalog.project_statuses,
+                                    ).map(([key, label]) => (
                                         <option key={key} value={key}>
                                             {label}
                                         </option>
-                                    ),
-                                )}
-                            </select>
-                        </Field>
-                        <div className="flex justify-between">
-                            <span className="text-muted-foreground">
-                                Priority
-                            </span>
-                            <StatusPill
-                                value={project.priority}
-                                label={labelOf(
-                                    catalog.priorities,
-                                    project.priority,
-                                )}
-                            />
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-muted-foreground">
-                                Health
-                            </span>
-                            <StatusPill
-                                value={project.health}
-                                label={labelOf(catalog.health, project.health)}
-                            />
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-muted-foreground">Owner</span>
-                            <span>{project.owner?.name}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-muted-foreground">
-                                Target
-                            </span>
-                            <span>{formatDate(project.target_date)}</span>
-                        </div>
-                        {project.status === 'delivered' ? (
-                            <div className="rounded-md bg-[#eef7fb] p-3 text-xs text-[#225175]">
-                                {project.requires_renewal ? (
-                                    <p>
-                                        Renews every {project.renewal_months}{' '}
-                                        months. Next due{' '}
-                                        {formatDate(project.renewal_on)}. A lead
-                                        opens one month before
-                                        {project.renewal_until
-                                            ? `, through ${formatDate(project.renewal_until)}`
-                                            : ''}
-                                        .
-                                    </p>
-                                ) : (
-                                    <p>No renewal is scheduled.</p>
-                                )}
-                                {can.write ? (
-                                    <button
-                                        type="button"
-                                        className="mt-2 underline"
-                                        onClick={askRenewal}
-                                    >
-                                        Change renewal
-                                    </button>
-                                ) : null}
+                                    ))}
+                                </select>
+                            </Field>
+                            <div className="flex justify-between">
+                                <span className="text-muted-foreground">
+                                    Priority
+                                </span>
+                                <StatusPill
+                                    value={project.priority}
+                                    label={labelOf(
+                                        catalog.priorities,
+                                        project.priority,
+                                    )}
+                                />
                             </div>
-                        ) : null}
-                    </Panel>
+                            <div className="flex justify-between">
+                                <span className="text-muted-foreground">
+                                    Health
+                                </span>
+                                <StatusPill
+                                    value={project.health}
+                                    label={labelOf(
+                                        catalog.health,
+                                        project.health,
+                                    )}
+                                />
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-muted-foreground">
+                                    Owner
+                                </span>
+                                <span>{project.owner?.name}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-muted-foreground">
+                                    Target
+                                </span>
+                                <span>{formatDate(project.target_date)}</span>
+                            </div>
+                            {project.status === 'delivered' ? (
+                                <div className="rounded-md bg-[#eef7fb] p-3 text-xs text-[#225175]">
+                                    {project.requires_renewal ? (
+                                        <p>
+                                            Renews every{' '}
+                                            {project.renewal_months} months.
+                                            Next due{' '}
+                                            {formatDate(project.renewal_on)}. A
+                                            lead opens one month before
+                                            {project.renewal_until
+                                                ? `, through ${formatDate(project.renewal_until)}`
+                                                : ''}
+                                            .
+                                        </p>
+                                    ) : (
+                                        <p>No renewal is scheduled.</p>
+                                    )}
+                                    {can.write ? (
+                                        <button
+                                            type="button"
+                                            className="mt-2 underline"
+                                            onClick={askRenewal}
+                                        >
+                                            Change renewal
+                                        </button>
+                                    ) : null}
+                                </div>
+                            ) : null}
+                        </Panel>
+                    </div>
                     <Dialog open={renewalOpen} onOpenChange={setRenewalOpen}>
                         <DialogContent>
                             <DialogHeader>

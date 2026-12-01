@@ -17,12 +17,13 @@ use App\Models\Reminder;
 use App\Models\Standard;
 use App\Models\TestOrder;
 use App\Models\User;
+use App\Models\WorkCategory;
 use App\Support\AmountInWords;
 use App\Support\DriveLibrary;
 use App\Support\PriceBook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -655,5 +656,110 @@ class MeridianOperationsTest extends TestCase
         $created = QuotationTemplate::query()->whereNull('external_id')->first();
         $this->assertInstanceOf(QuotationTemplate::class, $created);
         $this->assertTrue($created->customized);
+    }
+
+    public function test_project_time_is_priced_for_the_director_only(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-041',
+            'legal_name' => 'Sagar Pumps Private Limited',
+            'brand_name' => 'Sagar Pumps',
+            'status' => 'active',
+            'city' => 'Lucknow',
+            'state' => 'Uttar Pradesh',
+        ]);
+        $project = Project::query()->create([
+            'customer_id' => $customer->id,
+            'code' => 'PRJ-26-041',
+            'name' => 'BIS for pumps',
+            'status' => 'active',
+            'owner_id' => $consultant->id,
+        ]);
+
+        $this->actingAs($consultant)->post(route('work-categories.store'), [
+            'name' => 'Pump testing',
+            'hourly_rate' => 97531.25,
+        ])->assertForbidden();
+
+        $this->actingAs($director)->post(route('work-categories.store'), [
+            'name' => 'Pump testing',
+            'hourly_rate' => 97531.25,
+        ])->assertRedirect();
+
+        $category = WorkCategory::query()->where('name', 'Pump testing')->firstOrFail();
+        $this->assertSame('97531.25', $category->hourly_rate);
+
+        $this->actingAs($consultant)->patch(route('work-categories.update', $category), [
+            'hourly_rate' => 1,
+        ])->assertForbidden();
+        $this->assertSame('97531.25', $category->refresh()->hourly_rate);
+
+        $this->actingAs($consultant)->patch(route('projects.update', $project), [
+            'status' => 'active',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $consultant->id,
+            'work_category_id' => $category->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($consultant)->post(route('projects.time.store', $project), [
+            'hours' => 2,
+            'note' => 'Sample dispatch follow-up',
+        ])->assertRedirect();
+
+        $hidden = $this->actingAs($consultant)->get(route('projects.show', $project));
+        $hidden->assertOk();
+        $hidden->assertInertia(fn (Assert $page) => $page
+            ->where('director', false)
+            ->where('time.hours', 2)
+            ->where('time.rate', null)
+            ->where('time.value', null)
+            ->where('time.entries.0.note', 'Sample dispatch follow-up')
+            ->missing('categories.0.hourly_rate'));
+        $this->assertStringNotContainsString('97531', $hidden->getContent() ?: '');
+        $this->assertStringNotContainsString('hourly_rate', $hidden->getContent() ?: '');
+
+        $shown = $this->actingAs($director)->get(route('projects.show', $project));
+        $shown->assertOk();
+        $shown->assertInertia(fn (Assert $page) => $page
+            ->where('director', true)
+            ->where('time.hours', 2)
+            ->where('time.rate', (float) '97531.25')
+            ->where('time.value', round(2 * (float) '97531.25', 2)));
+
+        $board = $this->actingAs($consultant)->get(route('projects.index'));
+        $board->assertOk();
+        $this->assertStringNotContainsString('97531', $board->getContent() ?: '');
+        $this->assertStringNotContainsString('hourly_rate', $board->getContent() ?: '');
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'project_id' => $project->id,
+            'work_category_id' => $category->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Pump testing quotation',
+            'items' => [[
+                'description' => 'IS 8034 pump test',
+                'qty' => 1,
+                'unit_price' => 15000,
+                'tat_days' => 10,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->where('subject', 'Pump testing quotation')->firstOrFail();
+        $this->assertSame($category->id, $quotation->work_category_id);
+
+        $quotePage = $this->actingAs($finance)->get(route('quotations.create'));
+        $quotePage->assertOk();
+        $quotePage->assertInertia(fn (Assert $page) => $page
+            ->where('director', false)
+            ->where('categories.0.name', 'Pump testing')
+            ->missing('categories.0.hourly_rate'));
+        $this->assertStringNotContainsString('97531', $quotePage->getContent() ?: '');
     }
 }
