@@ -99,6 +99,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * @return HasMany<TestOrder, $this>
+     */
+    public function testOrders(): HasMany
+    {
+        return $this->hasMany(TestOrder::class, 'owner_id');
+    }
+
+    /**
      * @return HasMany<ProjectTask, $this>
      */
     public function tasks(): HasMany

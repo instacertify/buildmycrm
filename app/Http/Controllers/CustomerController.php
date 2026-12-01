@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\AuthorizesModules;
 use App\Models\Customer;
 use App\Models\User;
+use App\Services\CustomerAlignment;
 use App\Support\ActivityLogger;
 use App\Support\Catalog;
 use App\Support\DriveLibrary;
@@ -68,6 +69,8 @@ class CustomerController extends Controller
             'certifications.owner:id,name',
             'quotations',
             'invoices',
+            'samples',
+            'documentRequests',
             'activities.user:id,name',
         ]);
 
@@ -77,11 +80,12 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function update(Request $request, Customer $customer): RedirectResponse
+    public function update(Request $request, Customer $customer, CustomerAlignment $alignment): RedirectResponse
     {
         $this->authorizeModule('customers', true);
         $customer->update($this->validated($request));
-        $this->toast('Customer updated.');
+        $alignment->alignOpenQuotations($customer->fresh() ?? $customer);
+        $this->toast('Customer updated. Open quotations now follow this record.');
 
         return back();
     }

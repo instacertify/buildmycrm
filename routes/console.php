@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('meridian:dispatch-reminders')->dailyAt('08:15');
+Schedule::command('meridian:renewal-leads')->dailyAt('08:20');

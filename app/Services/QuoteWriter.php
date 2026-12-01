@@ -3,16 +3,21 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\User;
 use App\Support\Catalog;
+use App\Support\DriveLibrary;
 use App\Support\IndianGst;
 use App\Support\QuoteMath;
 use App\Support\Sequences;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class QuoteWriter
 {
+    public function __construct(private CustomerAlignment $alignment) {}
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -31,13 +36,27 @@ class QuoteWriter
         $math = QuoteMath::summarize($rows, Catalog::taxRate());
         $customerId = $data['customer_id'] ?? null;
         $customer = is_numeric($customerId) ? Customer::query()->find((int) $customerId) : null;
+        $projectId = $this->nullableInt($data['project_id'] ?? null);
+
+        if ($projectId !== null && $customer instanceof Customer) {
+            $project = Project::query()->find($projectId);
+
+            if (! $project instanceof Project || $project->customer_id !== $customer->id) {
+                throw ValidationException::withMessages([
+                    'project_id' => 'The project has to belong to this customer.',
+                ]);
+            }
+        }
+
+        $previousCustomerId = $quotation?->customer_id;
+        $number = $quotation?->number;
         $gst = IndianGst::columns(
             $math['subtotal'],
             $customer instanceof Customer ? $customer->state : null,
             $customer instanceof Customer ? $customer->gstin : null,
         );
 
-        return DB::transaction(function () use ($quotation, $data, $user, $math, $gst): Quotation {
+        $saved = DB::transaction(function () use ($quotation, $data, $user, $math, $gst, $projectId): Quotation {
             $quotation ??= new Quotation([
                 'number' => Sequences::next('Q', Quotation::class, 'number', true),
                 'owner_id' => $user->id,
@@ -45,7 +64,7 @@ class QuoteWriter
 
             $quotation->fill([
                 'customer_id' => $data['customer_id'],
-                'project_id' => $this->nullableInt($data['project_id'] ?? null),
+                'project_id' => $projectId,
                 'status' => $data['status'],
                 'issue_date' => $data['issue_date'],
                 'valid_until' => $data['valid_until'],
@@ -80,6 +99,18 @@ class QuoteWriter
 
             return $quotation->load(['items.standard', 'items.lab', 'customer', 'owner']);
         });
+
+        if (is_int($previousCustomerId) && $previousCustomerId !== $saved->customer_id) {
+            $previous = Customer::query()->find($previousCustomerId);
+
+            if ($previous instanceof Customer) {
+                DriveLibrary::release($previous, 'Quotations', $number.'.pdf');
+            }
+        }
+
+        $this->alignment->fileQuotation($saved, $user->id);
+
+        return $saved;
     }
 
     private function nullableInt(mixed $value): ?int

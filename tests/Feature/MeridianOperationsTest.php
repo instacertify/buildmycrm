@@ -10,6 +10,7 @@ use App\Models\JournalLine;
 use App\Models\Lab;
 use App\Models\LabPrice;
 use App\Models\Lead;
+use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\QuotationTemplate;
 use App\Models\Reminder;
@@ -20,6 +21,7 @@ use App\Support\AmountInWords;
 use App\Support\DriveLibrary;
 use App\Support\PriceBook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -417,5 +419,182 @@ class MeridianOperationsTest extends TestCase
 
         $this->assertTrue($item->fresh()?->received);
         $this->actingAs($director)->get(route('documents.index'))->assertOk();
+    }
+
+    public function test_a_quotation_is_filed_on_the_customer_and_follows_the_profile(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-027',
+            'legal_name' => 'Harbour Lighting Private Limited',
+            'brand_name' => 'Harbour',
+            'gstin' => '27AAAAA0000A1Z5',
+            'state' => 'Maharashtra',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Safety testing',
+            'items' => [[
+                'description' => 'IS 302 safety test',
+                'qty' => 1,
+                'unit_price' => 10000,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->firstOrFail();
+        $this->assertSame('inter', $quotation->supply_kind);
+        $this->assertSame(1, DriveNode::query()->where('customer_id', $customer->id)->where('name', $quotation->number.'.pdf')->count());
+
+        $this->actingAs($director)->patch(route('customers.update', $customer), [
+            'legal_name' => $customer->legal_name,
+            'brand_name' => $customer->brand_name,
+            'gstin' => '09AAAAA0000A1Z5',
+            'state' => 'Uttar Pradesh',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ])->assertRedirect();
+
+        $quotation->refresh();
+        $this->assertSame('intra', $quotation->supply_kind);
+        $this->assertSame('900.00', $quotation->cgst_amount);
+        $this->assertSame(1, DriveNode::query()->where('customer_id', $customer->id)->where('name', $quotation->number.'.pdf')->count());
+    }
+
+    public function test_an_issued_test_report_is_filed_on_the_customer(): void
+    {
+        $coordinator = User::factory()->create(['role' => 'lab_coordinator']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-028',
+            'legal_name' => 'Sable Appliances Private Limited',
+            'brand_name' => 'Sable',
+            'status' => 'active',
+        ]);
+        $lab = Lab::query()->create(['name' => 'Bay Test House', 'code' => 'BTH', 'city' => 'Chennai', 'active' => true]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 302-2-80',
+            'title' => 'Ceiling fans',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 18000,
+            'tat_days' => 10,
+        ]);
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'lab_id' => $lab->id,
+            'status' => 'testing',
+            'sample_condition' => 'intact',
+            'quoted_price' => 22000,
+            'lab_cost' => 18000,
+            'owner_id' => $coordinator->id,
+            'due_on' => '2026-12-18',
+        ])->assertRedirect();
+
+        $order = TestOrder::query()->firstOrFail();
+
+        $this->actingAs($coordinator)->patch(route('testing.update', $order), [
+            'status' => 'issued',
+            'sample_condition' => 'intact',
+            'owner_id' => $coordinator->id,
+            'report_on' => '2026-12-18',
+            'due_on' => '2026-12-18',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('drive_nodes', [
+            'customer_id' => $customer->id,
+            'name' => $order->code.'-report.pdf',
+            'kind' => 'file',
+        ]);
+
+        $this->actingAs($coordinator)->get(route('calendar.index', ['month' => '2026-12']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('events', 1)
+                ->where('events.0.kind', 'Testing')
+                ->where('events.0.person_id', $coordinator->id));
+
+        $this->actingAs($coordinator)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('bench', 0));
+    }
+
+    public function test_a_delivered_project_opens_a_renewal_lead_a_month_ahead(): void
+    {
+        Carbon::setTestNow('2026-12-01');
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-029',
+            'legal_name' => 'Lotus Fans Private Limited',
+            'brand_name' => 'Lotus Fans',
+            'status' => 'active',
+            'city' => 'Indore',
+        ]);
+        $customer->contacts()->create([
+            'name' => 'Imran Qureshi',
+            'email' => 'imran@lotus.test',
+            'is_primary' => true,
+        ]);
+        $project = Project::query()->create([
+            'customer_id' => $customer->id,
+            'code' => 'PRJ-26-014',
+            'name' => 'BIS for ceiling fans',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ]);
+
+        $this->actingAs($director)->patch(route('projects.update', $project), [
+            'status' => 'delivered',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $director->id,
+            'requires_renewal' => true,
+            'renewal_months' => 12,
+            'renewal_on' => '2026-12-20',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $project->refresh();
+        $this->assertTrue($project->requires_renewal);
+        $this->assertSame('delivered', $project->status);
+        $this->assertSame('2026-12-20', $project->renewal_on?->toDateString());
+
+        $this->artisan('meridian:renewal-leads')->assertSuccessful();
+
+        $lead = Lead::query()->where('source', 'renewal')->first();
+        $this->assertInstanceOf(Lead::class, $lead);
+        $this->assertSame($customer->id, $lead->customer_id);
+        $this->assertSame('Imran Qureshi', $lead->contact_name);
+        $this->assertSame('BIS for ceiling fans renewal', $lead->product_interest);
+
+        $this->artisan('meridian:renewal-leads')->assertSuccessful();
+        $this->assertSame(1, Lead::query()->where('source', 'renewal')->count());
+        $this->assertSame('2027-12-20', $project->fresh()?->renewal_on?->toDateString());
+
+        Project::query()->create([
+            'customer_id' => $customer->id,
+            'code' => 'PRJ-26-015',
+            'name' => 'Later renewal',
+            'status' => 'delivered',
+            'requires_renewal' => true,
+            'renewal_months' => 12,
+            'renewal_on' => '2027-06-01',
+            'delivered_on' => '2026-12-01',
+            'owner_id' => $director->id,
+        ]);
+
+        $this->artisan('meridian:renewal-leads')->assertSuccessful();
+        $this->assertSame(1, Lead::query()->where('source', 'renewal')->count());
+        Carbon::setTestNow();
     }
 }

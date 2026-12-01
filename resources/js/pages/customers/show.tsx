@@ -50,8 +50,21 @@ type Customer = {
         code: string;
         status: string;
         quoted_price: string;
+        report_on: string | null;
         standard?: { code: string } | null;
         lab?: { name: string } | null;
+    }[];
+    samples: {
+        id: number;
+        code: string;
+        status: string;
+        description: string;
+    }[];
+    document_requests: {
+        id: number;
+        code: string;
+        title: string;
+        status: string;
     }[];
     certifications: {
         id: number;
@@ -396,7 +409,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                 ) : null}
 
                 {tab === 'work' ? (
-                    <div className="grid gap-4 lg:grid-cols-3">
+                    <div className="grid gap-4 lg:grid-cols-2">
                         <WorkList
                             title="Projects"
                             rows={customer.projects.map((project) => ({
@@ -413,6 +426,52 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                 title: `${order.code} · ${order.standard?.code ?? ''}`,
                                 meta: order.lab?.name ?? '',
                                 status: order.status,
+                            }))}
+                        />
+                        <WorkList
+                            title="Reports"
+                            rows={customer.test_orders
+                                .filter(
+                                    (order) =>
+                                        order.report_on ||
+                                        order.status === 'issued' ||
+                                        order.status === 'closed',
+                                )
+                                .map((order) => {
+                                    const filed = customer.drive_nodes.find(
+                                        (node) =>
+                                            node.kind === 'file' &&
+                                            node.name ===
+                                                `${order.code}-report.pdf`,
+                                    );
+                                    return {
+                                        href: filed
+                                            ? `/drive/${filed.id}/download`
+                                            : '/testing',
+                                        title: order.code,
+                                        meta: order.report_on
+                                            ? `Issued ${formatDate(order.report_on)}`
+                                            : (order.standard?.code ?? ''),
+                                        status: order.status,
+                                    };
+                                })}
+                        />
+                        <WorkList
+                            title="Samples"
+                            rows={customer.samples.map((sample) => ({
+                                href: '/samples',
+                                title: sample.code,
+                                meta: sample.description,
+                                status: sample.status,
+                            }))}
+                        />
+                        <WorkList
+                            title="Document requests"
+                            rows={customer.document_requests.map((request) => ({
+                                href: '/documents',
+                                title: request.title,
+                                meta: request.code,
+                                status: request.status,
                             }))}
                         />
                         <WorkList
@@ -436,27 +495,43 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                     No quotation on file yet.
                                 </p>
                             ) : null}
-                            {customer.quotations.map((quote) => (
-                                <Link
-                                    key={quote.id}
-                                    href={`/finance/quotations/${quote.id}`}
-                                    className="mt-3 flex items-center justify-between text-sm"
-                                >
-                                    <span className="font-mono">
-                                        {quote.number}
-                                    </span>
-                                    <StatusPill
-                                        value={quote.status}
-                                        label={labelOf(
-                                            catalog.quote_statuses,
-                                            quote.status,
-                                        )}
-                                    />
-                                    <span className="font-mono">
-                                        {inr(quote.total)}
-                                    </span>
-                                </Link>
-                            ))}
+                            {customer.quotations.map((quote) => {
+                                const filed = customer.drive_nodes.find(
+                                    (node) =>
+                                        node.kind === 'file' &&
+                                        node.name === `${quote.number}.pdf`,
+                                );
+                                return (
+                                    <div key={quote.id} className="mt-3">
+                                        <Link
+                                            href={`/finance/quotations/${quote.id}`}
+                                            className="flex items-center justify-between text-sm"
+                                        >
+                                            <span className="font-mono">
+                                                {quote.number}
+                                            </span>
+                                            <StatusPill
+                                                value={quote.status}
+                                                label={labelOf(
+                                                    catalog.quote_statuses,
+                                                    quote.status,
+                                                )}
+                                            />
+                                            <span className="font-mono">
+                                                {inr(quote.total)}
+                                            </span>
+                                        </Link>
+                                        {filed ? (
+                                            <a
+                                                href={`/drive/${filed.id}/download`}
+                                                className="text-xs text-[#225175]"
+                                            >
+                                                On this customer's drive
+                                            </a>
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
                         </Panel>
                         <Panel className="p-4">
                             <p className="text-sm font-medium">Invoices</p>

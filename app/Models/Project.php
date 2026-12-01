@@ -19,6 +19,12 @@ use Illuminate\Support\Carbon;
  * @property int|null $owner_id
  * @property Carbon|null $start_date
  * @property Carbon|null $target_date
+ * @property Carbon|null $delivered_on
+ * @property bool $requires_renewal
+ * @property int $renewal_months
+ * @property Carbon|null $renewal_on
+ * @property Carbon|null $renewal_until
+ * @property Carbon|null $renewal_opened_for
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -26,7 +32,8 @@ class Project extends Model
 {
     protected $fillable = [
         'customer_id', 'code', 'name', 'summary', 'status', 'priority', 'health',
-        'owner_id', 'start_date', 'target_date',
+        'owner_id', 'start_date', 'target_date', 'delivered_on', 'requires_renewal',
+        'renewal_months', 'renewal_on', 'renewal_until', 'renewal_opened_for',
     ];
 
     /**
@@ -37,6 +44,12 @@ class Project extends Model
         return [
             'start_date' => 'date',
             'target_date' => 'date',
+            'delivered_on' => 'date',
+            'requires_renewal' => 'boolean',
+            'renewal_months' => 'integer',
+            'renewal_on' => 'date',
+            'renewal_until' => 'date',
+            'renewal_opened_for' => 'date',
         ];
     }
 

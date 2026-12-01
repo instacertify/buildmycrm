@@ -8,6 +8,7 @@ use App\Models\LabPrice;
 use App\Models\Project;
 use App\Models\TestOrder;
 use App\Models\User;
+use App\Services\CustomerAlignment;
 use App\Support\ActivityLogger;
 use App\Support\Catalog;
 use App\Support\PriceBook;
@@ -69,6 +70,11 @@ class TestOrderController extends Controller
 
         abort_unless($offer instanceof LabPrice, 422, 'That laboratory does not test this standard.');
 
+        if (! empty($data['project_id'])) {
+            $project = Project::query()->find($data['project_id']);
+            abort_unless($project instanceof Project && $project->customer_id === (int) $data['customer_id'], 422);
+        }
+
         $data['code'] = Sequences::next('TST', TestOrder::class, 'code');
         $order = TestOrder::query()->create($data);
         $order->load('standard:id,code', 'lab:id,name');
@@ -83,9 +89,9 @@ class TestOrderController extends Controller
         return back();
     }
 
-    public function update(Request $request, TestOrder $testOrder): RedirectResponse
+    public function update(Request $request, TestOrder $testOrder, CustomerAlignment $alignment): RedirectResponse
     {
-        $this->authorizeModule('testing', true);
+        $user = $this->authorizeModule('testing', true);
         $data = $request->validate([
             'status' => ['required', Catalog::in('test_statuses')],
             'sample_condition' => ['required', Catalog::in('sample_conditions')],
@@ -101,7 +107,22 @@ class TestOrderController extends Controller
             $data['report_on'] = today();
         }
 
+        $wasIssued = $testOrder->status === 'issued';
         $testOrder->update($data);
+
+        if ($testOrder->status === 'issued') {
+            $alignment->fileReport($testOrder, $user->id);
+
+            if (! $wasIssued) {
+                ActivityLogger::log(
+                    (int) $testOrder->customer_id,
+                    'testing',
+                    'Report '.$testOrder->code.' filed on the customer record.',
+                    $testOrder,
+                );
+            }
+        }
+
         $this->toast('Test updated.');
 
         return back();

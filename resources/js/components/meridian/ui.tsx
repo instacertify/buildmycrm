@@ -21,6 +21,7 @@ const tones: Record<string, string> = {
     planned: navy,
     review: orange,
     done: green,
+    delivered: green,
     cancelled: quiet,
     todo: quiet,
     doing: orange,

@@ -12,8 +12,12 @@ use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\QuotationTemplate;
 use App\Models\Reminder;
+use App\Models\Project;
+use App\Models\ProjectTask;
 use App\Models\Sample;
+use App\Models\Standard;
 use App\Models\TestOrder;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -186,6 +190,62 @@ class DashboardController extends Controller
             ->limit(8)
             ->get();
 
+        $bench = User::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'accent', 'title'])
+            ->map(function (User $person) {
+                $tests = TestOrder::query()
+                    ->with(['customer:id,brand_name', 'standard:id,code'])
+                    ->where('owner_id', $person->id)
+                    ->whereNotIn('status', ['issued', 'closed'])
+                    ->orderBy('due_on')
+                    ->get()
+                    ->map(function (TestOrder $order): array {
+                        $standard = $order->standard;
+
+                        return [
+                        'id' => $order->id,
+                        'title' => $order->code.' · '.($standard instanceof Standard ? $standard->code : 'Test'),
+                        'meta' => $order->customer->brand_name,
+                        'status' => $order->status,
+                        'due' => $order->due_on?->toDateString(),
+                        ];
+                    })
+                    ->all();
+
+                $tasks = ProjectTask::query()
+                    ->with('project:id,code,name')
+                    ->where('assignee_id', $person->id)
+                    ->where('status', '!=', 'done')
+                    ->orderBy('due_date')
+                    ->limit(4)
+                    ->get()
+                    ->map(function (ProjectTask $task): array {
+                        $project = $task->project;
+
+                        return [
+                        'id' => $task->id,
+                        'title' => $task->title,
+                        'meta' => $project instanceof Project ? $project->code : '',
+                        'status' => $task->status,
+                        'due' => $task->due_date?->toDateString(),
+                        'href' => '/projects/'.$task->project_id,
+                        ];
+                    })
+                    ->all();
+
+                return [
+                    'id' => $person->id,
+                    'name' => $person->name,
+                    'title' => $person->title,
+                    'accent' => $person->accent,
+                    'tests' => $tests,
+                    'tasks' => $tasks,
+                ];
+            })
+            ->filter(fn (array $person): bool => $person['tests'] !== [] || $person['tasks'] !== [])
+            ->values();
+
         return Inertia::render('dashboard', [
             'metrics' => [
                 'pipeline' => $pipelineValue,
@@ -205,6 +265,7 @@ class DashboardController extends Controller
             'labs' => $labs,
             'reminders' => $reminders,
             'activity' => $activity,
+            'bench' => $bench,
             'canDispatch' => in_array($user->role, ['director', 'manager'], true),
         ]);
     }

@@ -55,6 +55,7 @@ return [
         'exhibition' => 'Exhibition',
         'inbound' => 'Inbound',
         'partner' => 'Partner lab',
+        'renewal' => 'Renewal',
     ],
 
     'customer_statuses' => [
@@ -74,6 +75,7 @@ return [
         'review' => 'Under review',
         'report' => 'Report pending',
         'done' => 'Completed',
+        'delivered' => 'Delivered',
         'hold' => 'On hold',
         'cancelled' => 'Cancelled',
     ],

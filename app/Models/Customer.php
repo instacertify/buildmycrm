@@ -136,4 +136,20 @@ class Customer extends Model
     {
         return $this->hasMany(Lead::class);
     }
+
+    /**
+     * @return HasMany<Sample, $this>
+     */
+    public function samples(): HasMany
+    {
+        return $this->hasMany(Sample::class);
+    }
+
+    /**
+     * @return HasMany<DocumentRequest, $this>
+     */
+    public function documentRequests(): HasMany
+    {
+        return $this->hasMany(DocumentRequest::class);
+    }
 }

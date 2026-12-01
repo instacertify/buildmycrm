@@ -1,9 +1,18 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { controlClass, formatDate, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
@@ -26,6 +35,10 @@ type Project = {
     health: string;
     owner_id: number;
     target_date: string | null;
+    requires_renewal: boolean;
+    renewal_months: number;
+    renewal_on: string | null;
+    renewal_until: string | null;
     customer?: { id: number; brand_name: string; code: string } | null;
     owner?: { name: string } | null;
     tasks: Task[];
@@ -60,6 +73,30 @@ export default function ProjectShow({
         todo: 'doing',
         doing: 'done',
         done: 'todo',
+    };
+    const [renewalOpen, setRenewalOpen] = useState(false);
+    const [months, setMonths] = useState(project.renewal_months || 12);
+    const [renewalOn, setRenewalOn] = useState(project.renewal_on ?? '');
+    const [renewalUntil, setRenewalUntil] = useState(
+        project.renewal_until ?? '',
+    );
+    const save = (values: Record<string, unknown>) =>
+        router.patch(`/projects/${project.id}`, {
+            status: project.status,
+            priority: project.priority,
+            health: project.health,
+            owner_id: project.owner_id,
+            target_date: project.target_date,
+            summary: project.summary,
+            ...values,
+        });
+    const askRenewal = () => {
+        const due = new Date();
+        due.setMonth(due.getMonth() + (project.renewal_months || 12));
+        setMonths(project.renewal_months || 12);
+        setRenewalOn(project.renewal_on ?? due.toISOString().slice(0, 10));
+        setRenewalUntil(project.renewal_until ?? '');
+        setRenewalOpen(true);
     };
 
     return (
@@ -187,16 +224,16 @@ export default function ProjectShow({
                                 className={controlClass}
                                 disabled={!can.write}
                                 value={project.status}
-                                onChange={(event) =>
-                                    router.patch(`/projects/${project.id}`, {
+                                onChange={(event) => {
+                                    if (event.target.value === 'delivered') {
+                                        askRenewal();
+                                        return;
+                                    }
+                                    save({
                                         status: event.target.value,
-                                        priority: project.priority,
-                                        health: project.health,
-                                        owner_id: project.owner_id,
-                                        target_date: project.target_date,
-                                        summary: project.summary,
-                                    })
-                                }
+                                        requires_renewal: false,
+                                    });
+                                }}
                             >
                                 {Object.entries(catalog.project_statuses).map(
                                     ([key, label]) => (
@@ -238,7 +275,113 @@ export default function ProjectShow({
                             </span>
                             <span>{formatDate(project.target_date)}</span>
                         </div>
+                        {project.status === 'delivered' ? (
+                            <div className="rounded-md bg-[#eef7fb] p-3 text-xs text-[#225175]">
+                                {project.requires_renewal ? (
+                                    <p>
+                                        Renews every {project.renewal_months}{' '}
+                                        months. Next due{' '}
+                                        {formatDate(project.renewal_on)}. A lead
+                                        opens one month before
+                                        {project.renewal_until
+                                            ? `, through ${formatDate(project.renewal_until)}`
+                                            : ''}
+                                        .
+                                    </p>
+                                ) : (
+                                    <p>No renewal is scheduled.</p>
+                                )}
+                                {can.write ? (
+                                    <button
+                                        type="button"
+                                        className="mt-2 underline"
+                                        onClick={askRenewal}
+                                    >
+                                        Change renewal
+                                    </button>
+                                ) : null}
+                            </div>
+                        ) : null}
                     </Panel>
+                    <Dialog open={renewalOpen} onOpenChange={setRenewalOpen}>
+                        <DialogContent>
+                            <DialogHeader>
+                                <DialogTitle>
+                                    Does this need a renewal?
+                                </DialogTitle>
+                                <DialogDescription>
+                                    If it does, a lead is opened on the customer
+                                    one month before each renewal, for as long
+                                    as you keep the schedule.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="grid gap-3">
+                                <Field label="Renew every (months)">
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={60}
+                                        value={months}
+                                        onChange={(event) =>
+                                            setMonths(
+                                                Number(event.target.value) ||
+                                                    12,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                                <Field label="First renewal due">
+                                    <Input
+                                        type="date"
+                                        value={renewalOn}
+                                        onChange={(event) =>
+                                            setRenewalOn(event.target.value)
+                                        }
+                                    />
+                                </Field>
+                                <Field label="Keep renewing until (optional)">
+                                    <Input
+                                        type="date"
+                                        value={renewalUntil}
+                                        onChange={(event) =>
+                                            setRenewalUntil(event.target.value)
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                            <DialogFooter>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setRenewalOpen(false);
+                                        save({
+                                            status: 'delivered',
+                                            requires_renewal: false,
+                                        });
+                                    }}
+                                >
+                                    No renewal
+                                </Button>
+                                <Button
+                                    type="button"
+                                    disabled={!renewalOn}
+                                    onClick={() => {
+                                        setRenewalOpen(false);
+                                        save({
+                                            status: 'delivered',
+                                            requires_renewal: true,
+                                            renewal_months: months,
+                                            renewal_on: renewalOn,
+                                            renewal_until: renewalUntil || null,
+                                        });
+                                    }}
+                                >
+                                    Yes, open a lead a month ahead
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
                 </div>
             </Page>
         </>

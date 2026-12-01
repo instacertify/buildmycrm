@@ -41,6 +41,22 @@ type Activity = {
     user?: { name: string } | null;
     customer?: { brand_name: string } | null;
 };
+type BenchItem = {
+    id: number;
+    title: string;
+    meta: string;
+    status: string;
+    due: string | null;
+    href?: string;
+};
+type BenchPerson = {
+    id: number;
+    name: string;
+    title: string | null;
+    accent: string;
+    tests: BenchItem[];
+    tasks: BenchItem[];
+};
 
 export default function Dashboard({
     metrics,
@@ -50,6 +66,7 @@ export default function Dashboard({
     labs,
     reminders,
     activity,
+    bench,
     canDispatch,
 }: {
     metrics: {
@@ -70,6 +87,7 @@ export default function Dashboard({
     labs: LabLoad[];
     reminders: Reminder[];
     activity: Activity[];
+    bench: BenchPerson[];
     canDispatch: boolean;
 }) {
     const { auth, catalog } = usePage().props;
@@ -147,6 +165,97 @@ export default function Dashboard({
                         />
                     </Link>
                 </div>
+
+                <Panel className="p-4">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <p className="text-sm font-medium">
+                                Who is on a test
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                Open laboratory work and tasks, by the person
+                                carrying them.
+                            </p>
+                        </div>
+                        <Button asChild variant="outline" size="sm">
+                            <Link href="/calendar">Testing calendar</Link>
+                        </Button>
+                    </div>
+                    {bench.length === 0 ? (
+                        <p className="mt-4 text-sm text-muted-foreground">
+                            Nobody has an open test or task.
+                        </p>
+                    ) : (
+                        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                            {bench.map((person) => (
+                                <div
+                                    key={person.id}
+                                    className="rounded-lg border border-[#d3e2ec] p-3"
+                                >
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2">
+                                            <span
+                                                className="flex size-8 items-center justify-center rounded-full text-[11px] font-semibold text-white"
+                                                style={{
+                                                    background: person.accent,
+                                                }}
+                                            >
+                                                {person.name
+                                                    .split(' ')
+                                                    .slice(0, 2)
+                                                    .map((part) => part[0])
+                                                    .join('')}
+                                            </span>
+                                            <div>
+                                                <p className="text-sm font-medium">
+                                                    {person.name}
+                                                </p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {person.title}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <Link
+                                            href={`/calendar?person=${person.id}`}
+                                            className="text-xs text-[#225175]"
+                                        >
+                                            Calendar
+                                        </Link>
+                                    </div>
+                                    <div className="mt-3 space-y-2">
+                                        {person.tests.map((test) => (
+                                            <Link
+                                                key={test.id}
+                                                href="/testing"
+                                                className="flex items-center justify-between gap-2 text-sm"
+                                            >
+                                                <span>{test.title}</span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {test.meta}
+                                                    {test.due
+                                                        ? ` · ${formatDate(test.due)}`
+                                                        : ''}
+                                                </span>
+                                            </Link>
+                                        ))}
+                                        {person.tasks.map((task) => (
+                                            <Link
+                                                key={`task-${task.id}`}
+                                                href={task.href ?? '/projects'}
+                                                className="flex items-center justify-between gap-2 text-sm"
+                                            >
+                                                <span>{task.title}</span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {task.meta}
+                                                </span>
+                                            </Link>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </Panel>
 
                 <div className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">
                     <Panel className="p-4">

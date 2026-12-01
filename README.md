@@ -70,7 +70,7 @@ php artisan queue:work
 php artisan schedule:work
 ```
 
-`meridian:dispatch-reminders` runs daily at 08:15 and queues follow-ups, tests due within three days, certificates expiring within 45 days, and overdue invoices.
+`meridian:dispatch-reminders` runs daily at 08:15 and queues follow-ups, tests due within three days, certificates expiring within 45 days, and overdue invoices. `meridian:renewal-leads` runs daily at 08:20 and opens a lead a month before a delivered project is due to renew.
 
 ## Instacertify library
 

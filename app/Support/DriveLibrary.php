@@ -72,4 +72,30 @@ class DriveLibrary
             'locked' => false,
         ]);
     }
+
+    public static function replace(Customer $customer, string $folderName, string $filename, string $contents, string $mime, ?int $userId): DriveNode
+    {
+        self::release($customer, $folderName, $filename);
+
+        return self::put($customer, $folderName, $filename, $contents, $mime, $userId);
+    }
+
+    public static function release(Customer $customer, string $folderName, string $filename): void
+    {
+        $folder = self::folder($customer, $folderName);
+
+        DriveNode::query()
+            ->where('customer_id', $customer->id)
+            ->where('parent_id', $folder->id)
+            ->where('kind', 'file')
+            ->where('name', $filename)
+            ->get()
+            ->each(function (DriveNode $node): void {
+                if (is_string($node->disk_path) && $node->disk_path !== '') {
+                    Storage::disk('local')->delete($node->disk_path);
+                }
+
+                $node->delete();
+            });
+    }
 }

@@ -82,9 +82,25 @@ class ProjectController extends Controller
             'owner_id' => ['required', 'exists:users,id'],
             'target_date' => ['nullable', 'date'],
             'summary' => ['nullable', 'string'],
+            'requires_renewal' => ['sometimes', 'boolean'],
+            'renewal_months' => ['nullable', 'integer', 'min:1', 'max:60'],
+            'renewal_on' => ['nullable', 'date', 'required_if:requires_renewal,true,1'],
+            'renewal_until' => ['nullable', 'date'],
         ]);
+
+        if ($request->exists('requires_renewal') && ! $request->boolean('requires_renewal')) {
+            $data['requires_renewal'] = false;
+            $data['renewal_on'] = null;
+            $data['renewal_until'] = null;
+            $data['renewal_opened_for'] = null;
+        }
+
+        if ($data['status'] === 'delivered' && $project->delivered_on === null) {
+            $data['delivered_on'] = today()->toDateString();
+        }
+
         $project->update($data);
-        $this->toast('Project updated.');
+        $this->toast($data['status'] === 'delivered' ? 'Project marked delivered.' : 'Project updated.');
 
         return back();
     }
