@@ -84,7 +84,7 @@ export default function TeamIndex({ people }: { people: Person[] }) {
                                         width: `${Math.min(person.load, 1.4) * 70}%`,
                                         background:
                                             person.load > 1
-                                                ? '#be123c'
+                                                ? '#c8490f'
                                                 : person.accent,
                                     }}
                                 />

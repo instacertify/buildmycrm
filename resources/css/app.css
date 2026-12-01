@@ -89,7 +89,7 @@
     --chart-4: #128c4b;
     --chart-5: #3e94bf;
     --radius: 0.7rem;
-    --sidebar: #0d2538;
+    --sidebar: #225175;
     --sidebar-foreground: #eef7fb;
     --sidebar-primary: #ef6a24;
     --sidebar-primary-foreground: #ffffff;
@@ -142,4 +142,24 @@
     body {
         @apply bg-background text-foreground;
     }
+}
+
+[data-sidebar='menu-button'] svg {
+    color: #acd6ea;
+}
+
+[data-sidebar='menu-button']:hover svg,
+[data-sidebar='menu-button'][data-active='true'] svg {
+    color: #ef6a24;
+}
+
+[data-sidebar='menu-button'][data-active='true'] {
+    background: #1b415e;
+    color: #ffffff;
+    box-shadow: inset 3px 0 0 #ef6a24;
+}
+
+[data-sidebar='group-label'] {
+    color: #d5ebf5;
+    letter-spacing: 0.14em;
 }
