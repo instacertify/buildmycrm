@@ -1,0 +1,254 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\DriveNode;
+use App\Models\Invoice;
+use App\Models\Lab;
+use App\Models\LabPrice;
+use App\Models\Lead;
+use App\Models\Quotation;
+use App\Models\Reminder;
+use App\Models\Standard;
+use App\Models\TestOrder;
+use App\Models\User;
+use App\Support\AmountInWords;
+use App\Support\DriveLibrary;
+use App\Support\PriceBook;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class MeridianOperationsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_a_director_can_open_a_lead_and_finance_cannot(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $finance = User::factory()->create(['role' => 'finance']);
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => 'Sable Appliances',
+            'contact_name' => 'Anika Rao',
+            'email' => 'anika@sable.test',
+            'source' => 'referral',
+            'stage' => 'qualified',
+            'estimated_value' => 180000,
+            'owner_id' => $director->id,
+            'city' => 'Gurugram',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('leads', ['company' => 'Sable Appliances', 'stage' => 'qualified']);
+
+        $this->actingAs($finance)->post(route('leads.store'), [
+            'company' => 'Blocked',
+            'contact_name' => 'Nobody',
+            'source' => 'inbound',
+            'stage' => 'new',
+            'estimated_value' => 1,
+            'owner_id' => $finance->id,
+        ])->assertForbidden();
+    }
+
+    public function test_a_quotation_carries_gst_and_downloads_as_a_letterhead_pdf(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-001',
+            'legal_name' => 'Sable Appliances Private Limited',
+            'brand_name' => 'Sable',
+            'status' => 'active',
+            'city' => 'Gurugram',
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Ceiling fan safety testing',
+            'items' => [[
+                'description' => 'IS 302-2-80 safety test',
+                'qty' => 2,
+                'unit_price' => 12500,
+                'tat_days' => 12,
+            ], [
+                'description' => 'Coordination',
+                'qty' => 1,
+                'unit_price' => 4000,
+                'tat_days' => 0,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->firstOrFail();
+        $this->assertSame('29000.00', $quotation->subtotal);
+        $this->assertSame('5220.00', $quotation->tax_amount);
+        $this->assertSame('34220.00', $quotation->total);
+
+        $html = view('pdf.quotation', [
+            'quotation' => $quotation->load('customer', 'items', 'owner'),
+            'firm' => config('meridian.firm'),
+            'words' => AmountInWords::rupees((float) $quotation->total),
+        ])->render();
+
+        $this->assertStringContainsString('Meridian Compliance Private Limited', $html);
+        $this->assertStringContainsString('₹34,220.00', $html);
+        $this->assertStringContainsString('Thirty four thousand two hundred twenty rupees only', $html);
+
+        $pdf = $this->actingAs($finance)->get(route('quotations.pdf', $quotation));
+        $pdf->assertOk();
+        $this->assertStringStartsWith('application/pdf', (string) $pdf->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
+        $this->actingAs($finance)->post(route('quotations.file', $quotation))->assertRedirect();
+        $this->assertDatabaseHas('drive_nodes', [
+            'customer_id' => $customer->id,
+            'name' => $quotation->number.'.pdf',
+            'kind' => 'file',
+        ]);
+    }
+
+    public function test_customer_drive_stores_an_uploaded_file(): void
+    {
+        Storage::fake('local');
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-002',
+            'legal_name' => 'Northwind Electronics',
+            'brand_name' => 'Northwind',
+            'status' => 'onboarding',
+        ]);
+        $folder = DriveLibrary::folder($customer, 'Contracts');
+
+        $this->actingAs($consultant)->post(route('drive.files.store', $customer), [
+            'folder_id' => $folder->id,
+            'file' => UploadedFile::fake()->create('scope.pdf', 24, 'application/pdf'),
+        ])->assertRedirect();
+
+        $node = DriveNode::query()->where('kind', 'file')->where('name', 'scope.pdf')->first();
+        $this->assertInstanceOf(DriveNode::class, $node);
+        $this->assertSame($folder->id, $node->parent_id);
+        $this->assertTrue(Storage::disk('local')->exists((string) $node->disk_path));
+    }
+
+    public function test_price_book_records_which_lab_tests_a_standard_and_blocks_unknown_pairs(): void
+    {
+        $coordinator = User::factory()->create(['role' => 'lab_coordinator']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-003',
+            'legal_name' => 'Harbour Lighting',
+            'brand_name' => 'Harbour',
+            'status' => 'active',
+        ]);
+        $lab = Lab::query()->create(['name' => 'Bay Test House', 'code' => 'BTH', 'city' => 'Chennai', 'active' => true]);
+        $other = Lab::query()->create(['name' => 'Inland Meters', 'code' => 'IPM', 'city' => 'Pune', 'active' => true]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 302-2-80',
+            'title' => 'Ceiling fans',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+        ]);
+
+        $this->actingAs($consultant)->post(route('labs.prices.store'), [
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 18000,
+            'tat_days' => 10,
+        ])->assertForbidden();
+
+        $this->actingAs($coordinator)->post(route('labs.prices.store'), [
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 18000,
+            'tat_days' => 10,
+            'sample_note' => 'One finished fan',
+        ])->assertRedirect();
+
+        $offer = LabPrice::query()->first();
+        $this->assertInstanceOf(LabPrice::class, $offer);
+        $this->assertSame('18000.00', $offer->price);
+
+        $payload = [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'status' => 'intake',
+            'sample_condition' => 'pending',
+            'quoted_price' => 22000,
+            'lab_cost' => 18000,
+            'owner_id' => $coordinator->id,
+        ];
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            ...$payload,
+            'lab_id' => $other->id,
+        ])->assertStatus(422);
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            ...$payload,
+            'lab_id' => $lab->id,
+        ])->assertRedirect();
+
+        $this->assertSame(1, TestOrder::query()->count());
+
+        Cache::flush();
+        $first = PriceBook::offers();
+        $second = PriceBook::offers();
+        $this->assertSame($first, $second);
+        $this->assertSame(18000.0, $second[0]['price']);
+        $this->assertSame('Bay Test House', $second[0]['lab_name']);
+        $this->assertSame('IS 302-2-80', $second[0]['standard_code']);
+    }
+
+    public function test_a_settled_invoice_is_not_chased_as_overdue(): void
+    {
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-004',
+            'legal_name' => 'Settled Goods',
+            'brand_name' => 'Settled',
+            'status' => 'active',
+        ]);
+
+        Invoice::query()->create([
+            'number' => 'INV-2026-099',
+            'customer_id' => $customer->id,
+            'status' => 'issued',
+            'issue_date' => now()->subMonths(2)->toDateString(),
+            'due_date' => now()->subMonth()->toDateString(),
+            'subtotal' => 100,
+            'tax_amount' => 18,
+            'total' => 118,
+            'amount_paid' => 118,
+        ]);
+
+        $this->artisan('meridian:dispatch-reminders')->assertSuccessful();
+
+        $this->assertSame(0, Reminder::query()->where('kind', 'collection')->count());
+        $this->assertSame('paid', Invoice::query()->firstOrFail()->display_status);
+    }
+
+    public function test_the_scheduler_command_queues_a_due_follow_up(): void
+    {
+        $owner = User::factory()->create(['role' => 'consultant']);
+        Lead::query()->create([
+            'company' => 'Orchid Cables',
+            'contact_name' => 'Dev Kapoor',
+            'source' => 'inbound',
+            'stage' => 'proposal',
+            'estimated_value' => 90000,
+            'owner_id' => $owner->id,
+            'next_follow_up' => today(),
+        ]);
+
+        $this->artisan('meridian:dispatch-reminders')->assertSuccessful();
+
+        $reminder = Reminder::query()->where('kind', 'follow_up')->first();
+        $this->assertInstanceOf(Reminder::class, $reminder);
+        $this->assertNotNull($reminder->dispatched_at);
+        $this->assertSame($owner->id, $reminder->user_id);
+    }
+}

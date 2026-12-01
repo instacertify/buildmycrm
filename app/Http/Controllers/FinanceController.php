@@ -1,0 +1,261 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Concerns\AuthorizesModules;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\Payment;
+use App\Models\Project;
+use App\Models\Quotation;
+use App\Services\QuoteWriter;
+use App\Support\ActivityLogger;
+use App\Support\AmountInWords;
+use App\Support\Catalog;
+use App\Support\DriveLibrary;
+use App\Support\Money;
+use App\Support\PriceBook;
+use App\Support\Sequences;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+
+class FinanceController extends Controller
+{
+    use AuthorizesModules;
+
+    public function index(): Response
+    {
+        $this->authorizeModule('finance');
+
+        $invoices = Invoice::query()->with('customer:id,brand_name')->latest('issue_date')->get();
+        $outstanding = $invoices
+            ->reject(fn (Invoice $invoice): bool => in_array($invoice->display_status, ['paid', 'void'], true))
+            ->sum(function (Invoice $invoice): float {
+                $balance = (float) $invoice->total - (float) $invoice->amount_paid;
+
+                return $balance > 0 ? $balance : 0.0;
+            });
+
+        return Inertia::render('finance/index', [
+            'quotations' => Quotation::query()->with('customer:id,brand_name')->latest('issue_date')->get(),
+            'invoices' => $invoices,
+            'payments' => Payment::query()->with(['customer:id,brand_name', 'invoice:id,number'])->latest('paid_on')->limit(20)->get(),
+            'summary' => [
+                'outstanding' => $outstanding,
+                'overdue' => $invoices->where('display_status', 'overdue')->count(),
+                'collected_month' => (float) Payment::query()->whereBetween('paid_on', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])->sum('amount'),
+            ],
+        ]);
+    }
+
+    public function createQuote(): Response
+    {
+        $this->authorizeModule('finance', true);
+
+        return Inertia::render('finance/quote', [
+            'quotation' => null,
+            'customers' => $this->customers(),
+            'projects' => Project::query()->get(['id', 'code', 'name', 'customer_id']),
+            'offers' => $this->offers(),
+            'words' => AmountInWords::rupees(0),
+        ]);
+    }
+
+    public function storeQuote(Request $request, QuoteWriter $writer): RedirectResponse
+    {
+        $user = $this->authorizeModule('finance', true);
+        $quotation = $writer->save(null, $this->quotePayload($request), $user);
+        ActivityLogger::log((int) $quotation->customer_id, 'finance', 'Quotation '.$quotation->number.' drafted for '.Money::inr((float) $quotation->total).'.', $quotation);
+        $this->toast('Quotation saved. The letterhead is ready.');
+
+        return redirect()->route('quotations.edit', $quotation);
+    }
+
+    public function editQuote(Quotation $quotation): Response
+    {
+        $this->authorizeModule('finance');
+        $quotation->load(['items.standard:id,code,title', 'items.lab:id,name', 'customer', 'owner:id,name']);
+
+        return Inertia::render('finance/quote', [
+            'quotation' => $quotation,
+            'customers' => $this->customers(),
+            'projects' => Project::query()->get(['id', 'code', 'name', 'customer_id']),
+            'offers' => $this->offers(),
+            'words' => AmountInWords::rupees((float) $quotation->total),
+        ]);
+    }
+
+    public function updateQuote(Request $request, Quotation $quotation, QuoteWriter $writer): RedirectResponse
+    {
+        $user = $this->authorizeModule('finance', true);
+        $writer->save($quotation, $this->quotePayload($request), $user);
+        $this->toast('Quotation updated.');
+
+        return back();
+    }
+
+    public function pdf(Quotation $quotation): HttpResponse
+    {
+        $this->authorizeModule('finance');
+
+        return Pdf::loadView('pdf.quotation', $this->pdfData($quotation))
+            ->setPaper('a4')
+            ->download($quotation->number.'.pdf');
+    }
+
+    public function fileQuote(Quotation $quotation): RedirectResponse
+    {
+        $user = $this->authorizeModule('finance', true);
+        $quotation->load('customer');
+        $binary = Pdf::loadView('pdf.quotation', $this->pdfData($quotation))->setPaper('a4')->output();
+        abort_unless($quotation->customer instanceof Customer, 404);
+
+        DriveLibrary::put(
+            $quotation->customer,
+            'Quotations',
+            $quotation->number.'.pdf',
+            $binary,
+            'application/pdf',
+            $user->id,
+        );
+        ActivityLogger::log($quotation->customer_id, 'drive', 'Letterhead '.$quotation->number.'.pdf filed on the customer drive.', $quotation);
+        $this->toast('PDF filed in the customer drive.');
+
+        return back();
+    }
+
+    public function invoiceFromQuote(Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeModule('finance', true);
+        $quotation->load('items');
+
+        $invoice = Invoice::query()->create([
+            'number' => Sequences::next('INV', Invoice::class, 'number', true),
+            'customer_id' => $quotation->customer_id,
+            'quotation_id' => $quotation->id,
+            'status' => 'issued',
+            'issue_date' => today(),
+            'due_date' => today()->addDays(15),
+            'subtotal' => $quotation->subtotal,
+            'tax_amount' => $quotation->tax_amount,
+            'total' => $quotation->total,
+            'amount_paid' => 0,
+            'notes' => 'Raised from '.$quotation->number.'.',
+        ]);
+
+        foreach ($quotation->items as $item) {
+            InvoiceItem::query()->create([
+                'invoice_id' => $invoice->id,
+                'description' => $item->description,
+                'qty' => $item->qty,
+                'unit_price' => $item->unit_price,
+                'amount' => $item->amount,
+                'sort' => $item->sort,
+            ]);
+        }
+
+        if ($quotation->status === 'draft' || $quotation->status === 'sent') {
+            $quotation->update(['status' => 'accepted']);
+        }
+
+        ActivityLogger::log($quotation->customer_id, 'finance', 'Invoice '.$invoice->number.' raised from '.$quotation->number.'.', $invoice);
+        $this->toast('Invoice '.$invoice->number.' raised.');
+
+        return redirect()->route('finance.index');
+    }
+
+    public function storePayment(Request $request): RedirectResponse
+    {
+        $user = $this->authorizeModule('finance', true);
+        $data = $request->validate([
+            'invoice_id' => ['required', 'exists:invoices,id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'method' => ['required', Catalog::in('payment_methods')],
+            'reference' => ['nullable', 'string', 'max:80'],
+            'paid_on' => ['required', 'date'],
+        ]);
+
+        $invoice = Invoice::query()->findOrFail($request->integer('invoice_id'));
+        $remaining = round((float) $invoice->total - (float) $invoice->amount_paid, 2);
+        abort_if((float) $request->input('amount') - $remaining > 0.05, 422, 'Payment is larger than the balance.');
+
+        Payment::query()->create([
+            'invoice_id' => $invoice->id,
+            'customer_id' => $invoice->customer_id,
+            'amount' => $data['amount'],
+            'method' => $data['method'],
+            'reference' => $data['reference'] ?? null,
+            'paid_on' => $data['paid_on'],
+            'recorded_by' => $user->id,
+        ]);
+
+        $invoice->amount_paid = number_format(round((float) $invoice->amount_paid + (float) $request->input('amount'), 2), 2, '.', '');
+        $invoice->refreshSettlement();
+        ActivityLogger::log($invoice->customer_id, 'finance', 'Payment of '.Money::inr((float) $data['amount']).' recorded on '.$invoice->number.'.');
+        $this->toast('Payment recorded.');
+
+        return back();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function quotePayload(Request $request): array
+    {
+        return $request->validate([
+            'customer_id' => ['required', 'exists:customers,id'],
+            'project_id' => ['nullable', 'exists:projects,id'],
+            'status' => ['required', Catalog::in('quote_statuses')],
+            'issue_date' => ['required', 'date'],
+            'valid_until' => ['required', 'date', 'after_or_equal:issue_date'],
+            'subject' => ['required', 'string', 'max:180'],
+            'notes' => ['nullable', 'string'],
+            'terms' => ['nullable', 'string'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.description' => ['required', 'string', 'max:240'],
+            'items.*.standard_id' => ['nullable', 'exists:standards,id'],
+            'items.*.lab_id' => ['nullable', 'exists:labs,id'],
+            'items.*.qty' => ['required', 'numeric', 'min:0.01'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'items.*.tat_days' => ['nullable', 'integer', 'min:0', 'max:180'],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function pdfData(Quotation $quotation): array
+    {
+        $quotation->loadMissing(['customer', 'items.standard', 'items.lab', 'owner']);
+
+        return [
+            'quotation' => $quotation,
+            'firm' => config('meridian.firm'),
+            'words' => AmountInWords::rupees((float) $quotation->total),
+        ];
+    }
+
+    /**
+     * @return Collection<int, Customer>
+     */
+    private function customers(): Collection
+    {
+        return Customer::query()->orderBy('brand_name')->get([
+            'id', 'brand_name', 'legal_name', 'gstin', 'address_line', 'city', 'state', 'pin',
+        ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function offers(): array
+    {
+        return PriceBook::offers();
+    }
+}

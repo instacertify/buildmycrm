@@ -1,0 +1,291 @@
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import {
+    Bar,
+    BarChart,
+    CartesianGrid,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
+import { Button } from '@/components/ui/button';
+import { Metric, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import { formatDate, inr, labelOf } from '@/lib/crm';
+
+type Attention = {
+    kind: string;
+    title: string;
+    meta: string;
+    href: string;
+    tone: string;
+};
+type Month = { month: string; invoiced: number; collected: number };
+type Pipeline = { stage: string; total: number; value: number };
+type LabLoad = {
+    id: number;
+    name: string;
+    city: string;
+    open_tests_count: number;
+};
+type Reminder = {
+    id: number;
+    title: string;
+    kind: string;
+    href: string | null;
+    due_on: string;
+};
+type Activity = {
+    id: number;
+    body: string;
+    created_at: string;
+    user?: { name: string } | null;
+    customer?: { brand_name: string } | null;
+};
+
+export default function Dashboard({
+    metrics,
+    months,
+    pipeline,
+    attention,
+    labs,
+    reminders,
+    activity,
+    canDispatch,
+}: {
+    metrics: {
+        pipeline: number;
+        open_leads: number;
+        open_tests: number;
+        outstanding: number;
+        overdue_invoices: number;
+        expiring_certs: number;
+    };
+    months: Month[];
+    pipeline: Pipeline[];
+    attention: Attention[];
+    labs: LabLoad[];
+    reminders: Reminder[];
+    activity: Activity[];
+    canDispatch: boolean;
+}) {
+    const { auth, catalog } = usePage().props;
+    const maxLab = Math.max(...labs.map((lab) => lab.open_tests_count), 1);
+
+    return (
+        <>
+            <Head title="Dashboard" />
+            <Page
+                eyebrow="Desk"
+                title={`${auth.user?.name?.split(' ')[0] ?? 'Hello'}, here is the desk.`}
+                description="Pipeline, laboratory work, collections and the files that need a person today."
+                actions={
+                    canDispatch ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => router.post('/reminders/dispatch')}
+                        >
+                            Run reminder sweep
+                        </Button>
+                    ) : null
+                }
+            >
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    <Metric
+                        label="Open pipeline"
+                        value={inr(metrics.pipeline)}
+                        hint={`${metrics.open_leads} leads still in play`}
+                    />
+                    <Metric
+                        label="Tests in motion"
+                        value={String(metrics.open_tests)}
+                        hint="Allocated to partner laboratories"
+                    />
+                    <Metric
+                        label="To collect"
+                        value={inr(metrics.outstanding)}
+                        hint={`${metrics.overdue_invoices} invoices overdue`}
+                    />
+                    <Metric
+                        label="Certificates closing in"
+                        value={String(metrics.expiring_certs)}
+                        hint="Expiring inside 45 days"
+                    />
+                </div>
+
+                <div className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">
+                    <Panel className="p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                            <div>
+                                <p className="text-sm font-medium">
+                                    Invoiced and collected
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    Six months, Indian rupees
+                                </p>
+                            </div>
+                        </div>
+                        <div className="h-64">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={months}>
+                                    <CartesianGrid
+                                        vertical={false}
+                                        stroke="#e7ebf0"
+                                    />
+                                    <XAxis
+                                        dataKey="month"
+                                        tickLine={false}
+                                        axisLine={false}
+                                        fontSize={12}
+                                    />
+                                    <YAxis
+                                        tickLine={false}
+                                        axisLine={false}
+                                        fontSize={12}
+                                        tickFormatter={(value: number) =>
+                                            `${Math.round(value / 1000)}k`
+                                        }
+                                    />
+                                    <Tooltip
+                                        formatter={(value) =>
+                                            inr(Number(value ?? 0))
+                                        }
+                                    />
+                                    <Bar
+                                        dataKey="invoiced"
+                                        fill="#0f766e"
+                                        radius={[4, 4, 0, 0]}
+                                    />
+                                    <Bar
+                                        dataKey="collected"
+                                        fill="#e0a15a"
+                                        radius={[4, 4, 0, 0]}
+                                    />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </Panel>
+                    <Panel className="p-4">
+                        <p className="text-sm font-medium">Needs a person</p>
+                        <div className="mt-3 divide-y">
+                            {attention.length === 0 ? (
+                                <p className="py-6 text-sm text-muted-foreground">
+                                    Nothing is late. The board is clear.
+                                </p>
+                            ) : null}
+                            {attention.map((item) => (
+                                <Link
+                                    key={`${item.kind}-${item.title}-${item.meta}`}
+                                    href={item.href}
+                                    className="flex items-start justify-between gap-3 py-2.5"
+                                >
+                                    <div>
+                                        <p className="text-[11px] tracking-[0.12em] text-muted-foreground uppercase">
+                                            {item.kind}
+                                        </p>
+                                        <p className="text-sm font-medium">
+                                            {item.title}
+                                        </p>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        {item.meta}
+                                    </p>
+                                </Link>
+                            ))}
+                        </div>
+                    </Panel>
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-3">
+                    <Panel className="p-4">
+                        <p className="text-sm font-medium">Pipeline</p>
+                        <div className="mt-3 space-y-2">
+                            {Object.keys(catalog.lead_stages).map((stage) => {
+                                const row = pipeline.find(
+                                    (item) => item.stage === stage,
+                                );
+                                return (
+                                    <div
+                                        key={stage}
+                                        className="flex items-center justify-between text-sm"
+                                    >
+                                        <StatusPill
+                                            value={stage}
+                                            label={labelOf(
+                                                catalog.lead_stages,
+                                                stage,
+                                            )}
+                                        />
+                                        <span className="font-mono text-xs tabular-nums">
+                                            {inr(row?.value ?? 0)}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </Panel>
+                    <Panel className="p-4">
+                        <p className="text-sm font-medium">Laboratory load</p>
+                        <div className="mt-3 space-y-3">
+                            {labs.map((lab) => (
+                                <div key={lab.id}>
+                                    <div className="mb-1 flex justify-between text-xs">
+                                        <span>{lab.name}</span>
+                                        <span className="font-mono">
+                                            {lab.open_tests_count}
+                                        </span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-muted">
+                                        <div
+                                            className="h-1.5 rounded-full bg-[#0f766e]"
+                                            style={{
+                                                width: `${(lab.open_tests_count / maxLab) * 100}%`,
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </Panel>
+                    <Panel className="p-4">
+                        <p className="text-sm font-medium">
+                            Reminders and the log
+                        </p>
+                        <div className="mt-3 space-y-3">
+                            {reminders.slice(0, 3).map((reminder) => (
+                                <Link
+                                    key={reminder.id}
+                                    href={reminder.href ?? '/dashboard'}
+                                    className="block"
+                                >
+                                    <p className="text-sm">{reminder.title}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {formatDate(reminder.due_on)}
+                                    </p>
+                                </Link>
+                            ))}
+                            {activity.slice(0, 4).map((item) => (
+                                <p
+                                    key={item.id}
+                                    className="text-xs text-muted-foreground"
+                                >
+                                    <span className="text-foreground">
+                                        {item.user?.name ?? 'Desk'}
+                                    </span>{' '}
+                                    · {item.body}
+                                    {item.customer
+                                        ? ` · ${item.customer.brand_name}`
+                                        : ''}
+                                </p>
+                            ))}
+                        </div>
+                    </Panel>
+                </div>
+            </Page>
+        </>
+    );
+}
+
+Dashboard.layout = {
+    breadcrumbs: [{ title: 'Dashboard', href: '/dashboard' }],
+};

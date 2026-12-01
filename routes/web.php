@@ -1,0 +1,82 @@
+<?php
+
+use App\Http\Controllers\CertificationController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DriveController;
+use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\KnowledgeController;
+use App\Http\Controllers\LabController;
+use App\Http\Controllers\LeadController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ReminderController;
+use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TestOrderController;
+use App\Models\DriveNode;
+use Illuminate\Support\Facades\Route;
+
+Route::inertia('/', 'welcome')->name('home');
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('reminders/dispatch', [ReminderController::class, 'store'])->name('reminders.dispatch');
+
+    Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
+    Route::post('leads', [LeadController::class, 'store'])->name('leads.store');
+    Route::get('leads/{lead}', [LeadController::class, 'show'])->name('leads.show');
+    Route::patch('leads/{lead}', [LeadController::class, 'update'])->name('leads.update');
+    Route::post('leads/{lead}/notes', [LeadController::class, 'noteStore'])->name('leads.notes');
+    Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+
+    Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+    Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
+    Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
+    Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+    Route::post('customers/{customer}/contacts', [CustomerController::class, 'storeContact'])->name('customers.contacts.store');
+    Route::post('customers/{customer}/drive/folders', [DriveController::class, 'storeFolder'])->name('drive.folders.store');
+    Route::post('customers/{customer}/drive/files', [DriveController::class, 'storeFile'])->name('drive.files.store');
+    Route::get('drive/{node}/download', [DriveController::class, 'download'])->name('drive.download');
+    Route::delete('drive/{node}', [DriveController::class, 'destroy'])->name('drive.destroy');
+
+    Route::get('projects', [ProjectController::class, 'index'])->name('projects.index');
+    Route::post('projects', [ProjectController::class, 'store'])->name('projects.store');
+    Route::get('projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
+    Route::patch('projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
+    Route::post('projects/{project}/tasks', [ProjectController::class, 'storeTask'])->name('projects.tasks.store');
+    Route::patch('tasks/{task}', [ProjectController::class, 'updateTask'])->name('tasks.update');
+
+    Route::get('testing', [TestOrderController::class, 'index'])->name('testing.index');
+    Route::post('testing', [TestOrderController::class, 'store'])->name('testing.store');
+    Route::patch('testing/{testOrder}', [TestOrderController::class, 'update'])->name('testing.update');
+
+    Route::get('labs', [LabController::class, 'index'])->name('labs.index');
+    Route::post('labs', [LabController::class, 'store'])->name('labs.store');
+    Route::post('labs/prices', [LabController::class, 'storePrice'])->name('labs.prices.store');
+
+    Route::get('certifications', [CertificationController::class, 'index'])->name('certifications.index');
+    Route::post('certifications', [CertificationController::class, 'store'])->name('certifications.store');
+    Route::get('certifications/{certification}', [CertificationController::class, 'show'])->name('certifications.show');
+    Route::patch('certifications/{certification}', [CertificationController::class, 'update'])->name('certifications.update');
+    Route::patch('certification-steps/{step}', [CertificationController::class, 'updateStep'])->name('certifications.steps.update');
+
+    Route::get('team', [TeamController::class, 'index'])->name('team.index');
+
+    Route::get('finance', [FinanceController::class, 'index'])->name('finance.index');
+    Route::get('finance/quotations/create', [FinanceController::class, 'createQuote'])->name('quotations.create');
+    Route::post('finance/quotations', [FinanceController::class, 'storeQuote'])->name('quotations.store');
+    Route::get('finance/quotations/{quotation}', [FinanceController::class, 'editQuote'])->name('quotations.edit');
+    Route::put('finance/quotations/{quotation}', [FinanceController::class, 'updateQuote'])->name('quotations.update');
+    Route::get('finance/quotations/{quotation}/pdf', [FinanceController::class, 'pdf'])->name('quotations.pdf');
+    Route::post('finance/quotations/{quotation}/file', [FinanceController::class, 'fileQuote'])->name('quotations.file');
+    Route::post('finance/quotations/{quotation}/invoice', [FinanceController::class, 'invoiceFromQuote'])->name('quotations.invoice');
+    Route::post('finance/payments', [FinanceController::class, 'storePayment'])->name('payments.store');
+
+    Route::get('knowledge', [KnowledgeController::class, 'index'])->name('knowledge.index');
+    Route::post('knowledge', [KnowledgeController::class, 'store'])->name('knowledge.store');
+    Route::get('knowledge/{article:slug}', [KnowledgeController::class, 'show'])->name('knowledge.show');
+    Route::put('knowledge/{article:slug}', [KnowledgeController::class, 'update'])->name('knowledge.update');
+});
+
+Route::bind('node', fn (string $value): DriveNode => DriveNode::query()->findOrFail($value));
+
+require __DIR__.'/settings.php';

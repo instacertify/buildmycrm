@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>{{ $quotation->number }}</title>
+    <style>
+        @page { margin: 14mm 14mm 16mm 14mm; }
+        body { font-family: DejaVu Sans, sans-serif; color: #1c2430; font-size: 10.5px; line-height: 1.45; }
+        .rule { background: #0f5f5a; height: 7px; }
+        .brand { font-size: 22px; letter-spacing: 2px; color: #0f5f5a; font-weight: bold; }
+        .legal { font-size: 9px; letter-spacing: 0.4px; color: #5c6775; text-transform: uppercase; }
+        .doc { font-size: 13px; letter-spacing: 3px; color: #0f5f5a; font-weight: bold; text-align: right; }
+        .muted { color: #5c6775; }
+        .label { font-size: 8px; letter-spacing: 1px; text-transform: uppercase; color: #7b8694; }
+        table { width: 100%; border-collapse: collapse; }
+        .meta td { vertical-align: top; padding: 2px 0; }
+        .box { border: 1px solid #e4e7ec; padding: 10px 12px; }
+        .lines th { text-align: left; font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; color: #0f5f5a; border-bottom: 1.5px solid #0f5f5a; padding: 6px 4px; }
+        .lines td { border-bottom: 1px solid #eceff3; padding: 7px 4px; vertical-align: top; }
+        .right { text-align: right; }
+        .totals td { padding: 3px 4px; }
+        .grand { font-size: 13px; font-weight: bold; color: #0f5f5a; }
+        .terms { font-size: 9px; color: #3d4754; }
+        .footer { font-size: 8.5px; color: #7b8694; border-top: 1px solid #e4e7ec; padding-top: 8px; }
+    </style>
+</head>
+<body>
+    @php
+        $firm = is_array($firm) ? $firm : [];
+        $address = isset($firm['address']) && is_array($firm['address']) ? $firm['address'] : [];
+        $bank = isset($firm['bank']) && is_array($firm['bank']) ? $firm['bank'] : [];
+        $customer = $quotation->customer;
+    @endphp
+
+    <div class="rule"></div>
+
+    <table style="margin-top: 14px;">
+        <tr>
+            <td>
+                <div class="brand">MERIDIAN</div>
+                <div class="legal">{{ $firm['legal_name'] ?? 'Meridian Compliance Private Limited' }}</div>
+                <div class="muted" style="margin-top: 6px;">
+                    @foreach ($address as $line)
+                        {{ $line }}<br>
+                    @endforeach
+                    {{ $firm['phone'] ?? '' }} · {{ $firm['email'] ?? '' }}
+                </div>
+            </td>
+            <td style="width: 42%;">
+                <div class="doc">QUOTATION</div>
+                <table class="meta" style="margin-top: 8px;">
+                    <tr><td class="label">Number</td><td class="right">{{ $quotation->number }}</td></tr>
+                    <tr><td class="label">Issued</td><td class="right">{{ $quotation->issue_date?->format('d M Y') }}</td></tr>
+                    <tr><td class="label">Valid until</td><td class="right">{{ $quotation->valid_until?->format('d M Y') }}</td></tr>
+                    <tr><td class="label">GSTIN</td><td class="right">{{ $firm['gstin'] ?? '' }}</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <table style="margin-top: 16px;">
+        <tr>
+            <td style="width: 58%; padding-right: 12px;">
+                <div class="box">
+                    <div class="label">Prepared for</div>
+                    <div style="font-size: 13px; font-weight: bold; margin-top: 4px;">{{ $customer?->legal_name }}</div>
+                    <div class="muted">
+                        @if ($customer?->brand_name && $customer->brand_name !== $customer->legal_name)
+                            {{ $customer->brand_name }}<br>
+                        @endif
+                        {{ $customer?->address_line }}<br>
+                        {{ collect([$customer?->city, $customer?->state, $customer?->pin])->filter()->implode(', ') }}
+                        @if ($customer?->gstin)
+                            <br>GSTIN {{ $customer->gstin }}
+                        @endif
+                    </div>
+                </div>
+            </td>
+            <td>
+                <div class="box">
+                    <div class="label">Prepared by</div>
+                    <div style="margin-top: 4px; font-weight: bold;">{{ $quotation->owner?->name ?? ($firm['signatory'] ?? '') }}</div>
+                    <div class="muted">{{ $firm['tagline'] ?? '' }}</div>
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <div style="margin: 16px 0 8px; font-size: 12px;">
+        <span class="label">Subject</span><br>
+        <strong>{{ $quotation->subject }}</strong>
+    </div>
+
+    @if ($quotation->notes)
+        <div class="muted" style="margin-bottom: 10px;">{{ $quotation->notes }}</div>
+    @endif
+
+    <table class="lines">
+        <thead>
+            <tr>
+                <th style="width: 28px;">#</th>
+                <th>Description</th>
+                <th>Standard</th>
+                <th>Laboratory</th>
+                <th class="right">TAT</th>
+                <th class="right">Qty</th>
+                <th class="right">Rate</th>
+                <th class="right">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($quotation->items as $item)
+                <tr>
+                    <td>{{ $loop->iteration }}</td>
+                    <td>{{ $item->description }}</td>
+                    <td>{{ $item->standard?->code ?? '—' }}</td>
+                    <td>{{ $item->lab?->name ?? '—' }}</td>
+                    <td class="right">{{ $item->tat_days ? $item->tat_days.' d' : '—' }}</td>
+                    <td class="right">{{ rtrim(rtrim(number_format((float) $item->qty, 2, '.', ''), '0'), '.') }}</td>
+                    <td class="right">{{ \App\Support\Money::inr((float) $item->unit_price) }}</td>
+                    <td class="right">{{ \App\Support\Money::inr((float) $item->amount) }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+
+    <table style="margin-top: 8px;">
+        <tr>
+            <td style="width: 58%; vertical-align: top; padding-right: 16px;">
+                <div class="label">Amount in words</div>
+                <div style="margin-top: 4px;">{{ $words }}</div>
+            </td>
+            <td>
+                <table class="totals">
+                    <tr>
+                        <td class="muted">Subtotal</td>
+                        <td class="right">{{ \App\Support\Money::inr((float) $quotation->subtotal) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="muted">GST {{ rtrim(rtrim(number_format((float) $quotation->tax_rate, 2, '.', ''), '0'), '.') }}%</td>
+                        <td class="right">{{ \App\Support\Money::inr((float) $quotation->tax_amount) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="grand">Total</td>
+                        <td class="right grand">{{ \App\Support\Money::inr((float) $quotation->total) }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <div style="margin-top: 16px;">
+        <div class="label">Terms</div>
+        <div class="terms" style="white-space: pre-line; margin-top: 4px;">{{ $quotation->terms }}</div>
+    </div>
+
+    <table style="margin-top: 22px;">
+        <tr>
+            <td style="width: 60%;" class="muted">
+                Remit to {{ $bank['name'] ?? '' }}<br>
+                A/c {{ $bank['account'] ?? '' }} · IFSC {{ $bank['ifsc'] ?? '' }}
+            </td>
+            <td class="right">
+                <div style="height: 36px;"></div>
+                <strong>{{ $firm['signatory'] ?? '' }}</strong><br>
+                <span class="muted">{{ $firm['signatory_title'] ?? '' }}</span>
+            </td>
+        </tr>
+    </table>
+
+    <div class="footer" style="margin-top: 18px;">
+        {{ $firm['legal_name'] ?? '' }} · CIN {{ $firm['cin'] ?? '' }} · PAN {{ $firm['pan'] ?? '' }} · GSTIN {{ $firm['gstin'] ?? '' }}
+        <br>This quotation is a commercial offer for testing coordination and certification support. Laboratory reports are issued by the named partner laboratory.
+    </div>
+</body>
+</html>
