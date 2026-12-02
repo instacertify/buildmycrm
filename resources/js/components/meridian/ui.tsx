@@ -1,0 +1,154 @@
+import type { CSSProperties, ReactNode } from 'react';
+import { statusColor } from '@/components/meridian/board-ui';
+import { cn } from '@/lib/utils';
+
+export function StatusPill({
+    value,
+    label,
+    solid = false,
+}: {
+    value?: string | null;
+    label?: string;
+    solid?: boolean;
+}) {
+    const key = value ?? 'pending';
+    const color = statusColor(key);
+
+    return (
+        <span
+            className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                solid
+                    ? cn(color.bg, color.text)
+                    : cn(color.softBg, color.softText),
+            )}
+        >
+            <span
+                className="size-1.5 rounded-full"
+                style={{ background: solid ? 'currentColor' : color.hex }}
+            />
+            {label ?? key.replaceAll('_', ' ')}
+        </span>
+    );
+}
+
+export function Page({
+    eyebrow,
+    title,
+    description,
+    actions,
+    children,
+}: {
+    eyebrow: string;
+    title: string;
+    description?: string;
+    actions?: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 md:px-8">
+            <header className="flex flex-wrap items-end justify-between gap-4">
+                <div className="max-w-3xl">
+                    <p className="text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase">
+                        {eyebrow}
+                    </p>
+                    <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
+                        {title}
+                    </h1>
+                    {description ? (
+                        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                            {description}
+                        </p>
+                    ) : null}
+                </div>
+                {actions ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {actions}
+                    </div>
+                ) : null}
+            </header>
+            {children}
+        </div>
+    );
+}
+
+export function Panel({
+    className,
+    style,
+    children,
+}: {
+    className?: string;
+    style?: CSSProperties;
+    children: ReactNode;
+}) {
+    return (
+        <section
+            style={style}
+            className={cn(
+                'rounded-xl border bg-card shadow-[0_1px_0_rgba(16,24,40,0.04)]',
+                className,
+            )}
+        >
+            {children}
+        </section>
+    );
+}
+
+export function Field({
+    label,
+    error,
+    children,
+}: {
+    label: string;
+    error?: string;
+    children: ReactNode;
+}) {
+    return (
+        <label className="grid gap-1.5 text-sm">
+            <span className="text-[13px] font-medium text-foreground/80">
+                {label}
+            </span>
+            {children}
+            {error ? (
+                <span className="text-xs text-destructive">{error}</span>
+            ) : null}
+        </label>
+    );
+}
+
+export function Metric({
+    label,
+    value,
+    hint,
+    accent,
+}: {
+    label: string;
+    value: string;
+    hint?: string;
+    accent?: string;
+}) {
+    return (
+        <Panel
+            className="p-4 transition hover:border-[#225175]/35"
+            {...(accent ? {} : {})}
+        >
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                    {label}
+                </p>
+                {accent ? (
+                    <span
+                        className="size-2.5 rounded-full"
+                        style={{ background: accent }}
+                    />
+                ) : null}
+            </div>
+            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums">
+                {value}
+            </p>
+            {hint ? (
+                <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+            ) : null}
+        </Panel>
+    );
+}

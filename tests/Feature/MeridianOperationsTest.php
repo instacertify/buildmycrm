@@ -1,0 +1,1112 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Certification;
+use App\Models\Customer;
+use App\Models\DocumentRequest;
+use App\Models\DocumentRequestItem;
+use App\Models\DriveNode;
+use App\Models\Invoice;
+use App\Models\JournalLine;
+use App\Models\Lab;
+use App\Models\LabPrice;
+use App\Models\Lead;
+use App\Models\Project;
+use App\Models\Quotation;
+use App\Models\QuotationTemplate;
+use App\Models\Reminder;
+use App\Models\Standard;
+use App\Models\TestOrder;
+use App\Models\User;
+use App\Models\WorkCategory;
+use App\Support\AmountInWords;
+use App\Support\DriveLibrary;
+use App\Support\PriceBook;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class MeridianOperationsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_a_director_can_open_a_lead_and_finance_cannot(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $finance = User::factory()->create(['role' => 'finance']);
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => 'Sable Appliances',
+            'contact_name' => 'Anika Rao',
+            'email' => 'anika@sable.test',
+            'source' => 'referral',
+            'stage' => 'qualified',
+            'estimated_value' => 180000,
+            'owner_id' => $director->id,
+            'city' => 'Gurugram',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('leads', ['company' => 'Sable Appliances', 'stage' => 'qualified']);
+
+        $this->actingAs($finance)->post(route('leads.store'), [
+            'company' => 'Blocked',
+            'contact_name' => 'Nobody',
+            'source' => 'inbound',
+            'stage' => 'new',
+            'estimated_value' => 1,
+            'owner_id' => $finance->id,
+        ])->assertForbidden();
+    }
+
+    public function test_a_quotation_carries_gst_and_downloads_as_a_letterhead_pdf(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-001',
+            'legal_name' => 'Sable Appliances Private Limited',
+            'brand_name' => 'Sable',
+            'status' => 'active',
+            'city' => 'Gurugram',
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Ceiling fan safety testing',
+            'items' => [[
+                'description' => 'IS 302-2-80 safety test',
+                'qty' => 2,
+                'unit_price' => 12500,
+                'tat_days' => 12,
+            ], [
+                'description' => 'Coordination',
+                'qty' => 1,
+                'unit_price' => 4000,
+                'tat_days' => 0,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->firstOrFail();
+        $this->assertSame('29000.00', $quotation->subtotal);
+        $this->assertSame('5220.00', $quotation->tax_amount);
+        $this->assertSame('34220.00', $quotation->total);
+        $this->assertSame('intra', $quotation->supply_kind);
+        $this->assertSame('2610.00', $quotation->cgst_amount);
+        $this->assertSame('2610.00', $quotation->sgst_amount);
+
+        $html = view('pdf.quotation', [
+            'quotation' => $quotation->load('customer', 'items', 'owner'),
+            'firm' => config('meridian.firm'),
+            'words' => AmountInWords::rupees((float) $quotation->total),
+        ])->render();
+
+        $this->assertStringContainsString('Instacertify Labs Private Limited', $html);
+        $this->assertStringContainsString('CGST', $html);
+        $this->assertStringContainsString('₹34,220.00', $html);
+        $this->assertStringContainsString('Thirty four thousand two hundred twenty rupees only', $html);
+
+        $pdf = $this->actingAs($finance)->get(route('quotations.pdf', $quotation));
+        $pdf->assertOk();
+        $this->assertStringStartsWith('application/pdf', (string) $pdf->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
+        $this->actingAs($finance)->post(route('quotations.file', $quotation))->assertRedirect();
+        $this->assertDatabaseHas('drive_nodes', [
+            'customer_id' => $customer->id,
+            'name' => $quotation->number.'.pdf',
+            'kind' => 'file',
+        ]);
+    }
+
+    public function test_an_inter_state_invoice_posts_a_balanced_ledger_and_tds_clears_the_debtor(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-090',
+            'legal_name' => 'Harbour Lighting Private Limited',
+            'brand_name' => 'Harbour',
+            'gstin' => '27AALCS9104Q1Z6',
+            'state' => 'Maharashtra',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'accepted',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Safety testing',
+            'items' => [[
+                'description' => 'IS 302 safety',
+                'qty' => 1,
+                'unit_price' => 10000,
+                'tat_days' => 5,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->firstOrFail();
+        $this->assertSame('inter', $quotation->supply_kind);
+        $this->assertSame('1800.00', $quotation->igst_amount);
+        $this->assertSame('11800.00', $quotation->total);
+
+        $this->actingAs($finance)->post(route('quotations.invoice', $quotation))->assertRedirect();
+        $invoice = Invoice::query()->firstOrFail();
+
+        $pdf = $this->actingAs($finance)->get(route('invoices.pdf', $invoice));
+        $pdf->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+
+        $this->actingAs($finance)->post(route('payments.store'), [
+            'invoice_id' => $invoice->id,
+            'amount' => 10800,
+            'tds_amount' => 1000,
+            'method' => 'neft',
+            'reference' => 'UTR194J',
+            'paid_on' => '2026-12-02',
+        ])->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame('11800.00', $invoice->amount_paid);
+        $this->assertSame(
+            round((float) JournalLine::query()->sum('debit'), 2),
+            round((float) JournalLine::query()->sum('credit'), 2),
+        );
+    }
+
+    public function test_customer_drive_stores_an_uploaded_file(): void
+    {
+        Storage::fake('local');
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-002',
+            'legal_name' => 'Northwind Electronics',
+            'brand_name' => 'Northwind',
+            'status' => 'onboarding',
+        ]);
+        $folder = DriveLibrary::folder($customer, 'Contracts');
+
+        $this->actingAs($consultant)->post(route('drive.files.store', $customer), [
+            'folder_id' => $folder->id,
+            'file' => UploadedFile::fake()->create('scope.pdf', 24, 'application/pdf'),
+        ])->assertRedirect();
+
+        $node = DriveNode::query()->where('kind', 'file')->where('name', 'scope.pdf')->first();
+        $this->assertInstanceOf(DriveNode::class, $node);
+        $this->assertSame($folder->id, $node->parent_id);
+        $this->assertTrue(Storage::disk('local')->exists((string) $node->disk_path));
+    }
+
+    public function test_price_book_records_which_lab_tests_a_standard_and_blocks_unknown_pairs(): void
+    {
+        $coordinator = User::factory()->create(['role' => 'lab_coordinator']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-003',
+            'legal_name' => 'Harbour Lighting',
+            'brand_name' => 'Harbour',
+            'status' => 'active',
+        ]);
+        $lab = Lab::query()->create(['name' => 'Bay Test House', 'code' => 'BTH', 'city' => 'Chennai', 'active' => true]);
+        $other = Lab::query()->create(['name' => 'Inland Meters', 'code' => 'IPM', 'city' => 'Pune', 'active' => true]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 302-2-80',
+            'title' => 'Ceiling fans',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+        ]);
+
+        $this->actingAs($consultant)->post(route('labs.prices.store'), [
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 18000,
+            'tat_days' => 10,
+        ])->assertForbidden();
+
+        $this->actingAs($coordinator)->post(route('labs.prices.store'), [
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 18000,
+            'tat_days' => 10,
+            'sample_note' => 'One finished fan',
+        ])->assertRedirect();
+
+        $offer = LabPrice::query()->first();
+        $this->assertInstanceOf(LabPrice::class, $offer);
+        $this->assertSame('18000.00', $offer->price);
+
+        $payload = [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'status' => 'intake',
+            'sample_condition' => 'pending',
+            'quoted_price' => 22000,
+            'lab_cost' => 18000,
+            'owner_id' => $coordinator->id,
+        ];
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            ...$payload,
+            'lab_id' => $other->id,
+        ])->assertStatus(422);
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            ...$payload,
+            'lab_id' => $lab->id,
+        ])->assertRedirect();
+
+        $this->assertSame(1, TestOrder::query()->count());
+
+        Cache::flush();
+        $first = PriceBook::offers();
+        $second = PriceBook::offers();
+        $this->assertSame($first, $second);
+        $this->assertSame(18000.0, $second[0]['price']);
+        $this->assertSame('Bay Test House', $second[0]['lab_name']);
+        $this->assertSame('IS 302-2-80', $second[0]['standard_code']);
+    }
+
+    public function test_a_settled_invoice_is_not_chased_as_overdue(): void
+    {
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-004',
+            'legal_name' => 'Settled Goods',
+            'brand_name' => 'Settled',
+            'status' => 'active',
+        ]);
+
+        Invoice::query()->create([
+            'number' => 'INV-2026-099',
+            'customer_id' => $customer->id,
+            'status' => 'issued',
+            'issue_date' => now()->subMonths(2)->toDateString(),
+            'due_date' => now()->subMonth()->toDateString(),
+            'subtotal' => 100,
+            'tax_amount' => 18,
+            'total' => 118,
+            'amount_paid' => 118,
+        ]);
+
+        $this->artisan('meridian:dispatch-reminders')->assertSuccessful();
+
+        $this->assertSame(0, Reminder::query()->where('kind', 'collection')->count());
+        $this->assertSame('paid', Invoice::query()->firstOrFail()->display_status);
+    }
+
+    public function test_the_scheduler_command_queues_a_due_follow_up(): void
+    {
+        $owner = User::factory()->create(['role' => 'consultant']);
+        Lead::query()->create([
+            'company' => 'Orchid Cables',
+            'contact_name' => 'Dev Kapoor',
+            'source' => 'inbound',
+            'stage' => 'proposal',
+            'estimated_value' => 90000,
+            'owner_id' => $owner->id,
+            'next_follow_up' => today(),
+        ]);
+
+        $this->artisan('meridian:dispatch-reminders')->assertSuccessful();
+
+        $reminder = Reminder::query()->where('kind', 'follow_up')->first();
+        $this->assertInstanceOf(Reminder::class, $reminder);
+        $this->assertNotNull($reminder->dispatched_at);
+        $this->assertSame($owner->id, $reminder->user_id);
+    }
+
+    public function test_the_instacertify_library_imports_once_and_the_website_can_post_a_lead(): void
+    {
+        $this->artisan('meridian:import-library')->assertSuccessful();
+        $templates = QuotationTemplate::query()->count();
+        $customers = Customer::query()->whereNotNull('external_id')->count();
+        $leads = Lead::query()->whereNotNull('external_id')->count();
+
+        $this->artisan('meridian:import-library')->assertSuccessful();
+
+        $this->assertGreaterThan(40, $templates);
+        $this->assertGreaterThan(50, $customers);
+        $this->assertGreaterThan(100, $leads);
+        $this->assertSame($templates, QuotationTemplate::query()->count());
+        $this->assertSame($customers, Customer::query()->whereNotNull('external_id')->count());
+        $this->assertSame($leads, Lead::query()->whereNotNull('external_id')->count());
+
+        $director = User::factory()->create(['role' => 'director']);
+        $this->actingAs($director)->get(route('library.index'))->assertOk();
+        $this->actingAs($director)->get(route('calendar.index'))->assertOk();
+
+        $template = QuotationTemplate::query()->where('name', 'BEE Star Label Consultancy')->first();
+        $this->assertInstanceOf(QuotationTemplate::class, $template);
+        $this->actingAs($director)
+            ->get(route('quotations.create', ['template' => $template->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('template.name', 'BEE Star Label Consultancy')
+                ->has('template.items'));
+
+        config(['services.website_lead.token' => '']);
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'website_lead_id' => 'web-100',
+        ])->assertStatus(503);
+
+        config(['services.website_lead.token' => 'desk-token']);
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'name' => 'Asha Menon',
+            'website_lead_id' => 'web-100',
+            'project_type' => 'BIS',
+            'estimated_value' => 48000,
+        ])->assertUnauthorized();
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'name' => 'Asha Menon',
+            'website_lead_id' => 'web-100',
+            'project_type' => 'BIS',
+            'estimated_value' => 48000,
+        ], ['X-Meridian-Token' => 'desk-token'])->assertOk()->assertJsonPath('stage', 'new');
+
+        $this->postJson('/api/website/leads', [
+            'company' => 'Northwind Fans',
+            'name' => 'Asha Menon',
+            'website_lead_id' => 'web-100',
+        ], ['X-Meridian-Token' => 'desk-token'])->assertOk();
+
+        $this->assertSame(1, Lead::query()->where('website_lead_id', 'web-100')->count());
+    }
+
+    public function test_a_sample_and_a_document_request_can_be_logged(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-090',
+            'legal_name' => 'Northwind Fans Private Limited',
+            'brand_name' => 'Northwind',
+            'status' => 'active',
+            'city' => 'Gurugram',
+        ]);
+
+        $this->actingAs($director)->post(route('samples.store'), [
+            'customer_id' => $customer->id,
+            'description' => 'Two sealed adaptors',
+            'status' => 'awaited',
+            'condition' => 'pending',
+            'quantity' => 2,
+            'expected_on' => now()->addDays(3)->toDateString(),
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('samples', ['description' => 'Two sealed adaptors', 'status' => 'awaited']);
+        $this->actingAs($director)->get(route('samples.index'))->assertOk();
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $customer->id,
+            'title' => 'BIS file',
+            'items' => ['GST certificate', 'Brand authorisation'],
+        ])->assertRedirect();
+
+        $item = DocumentRequestItem::query()->first();
+        $this->assertInstanceOf(DocumentRequestItem::class, $item);
+
+        $this->actingAs($director)
+            ->patch(route('documents.items.update', $item), ['received' => true])
+            ->assertRedirect();
+
+        $this->assertTrue($item->fresh()?->received);
+        $this->actingAs($director)->get(route('documents.index'))->assertOk();
+    }
+
+    public function test_a_quotation_is_filed_on_the_customer_and_follows_the_profile(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-027',
+            'legal_name' => 'Harbour Lighting Private Limited',
+            'brand_name' => 'Harbour',
+            'gstin' => '27AAAAA0000A1Z5',
+            'state' => 'Maharashtra',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Safety testing',
+            'items' => [[
+                'description' => 'IS 302 safety test',
+                'qty' => 1,
+                'unit_price' => 10000,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->firstOrFail();
+        $this->assertSame('inter', $quotation->supply_kind);
+        $this->assertSame(1, DriveNode::query()->where('customer_id', $customer->id)->where('name', $quotation->number.'.pdf')->count());
+
+        $this->actingAs($director)->patch(route('customers.update', $customer), [
+            'legal_name' => $customer->legal_name,
+            'brand_name' => $customer->brand_name,
+            'gstin' => '09AAAAA0000A1Z5',
+            'state' => 'Uttar Pradesh',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ])->assertRedirect();
+
+        $quotation->refresh();
+        $this->assertSame('intra', $quotation->supply_kind);
+        $this->assertSame('900.00', $quotation->cgst_amount);
+        $this->assertSame(1, DriveNode::query()->where('customer_id', $customer->id)->where('name', $quotation->number.'.pdf')->count());
+    }
+
+    public function test_an_issued_test_report_is_filed_on_the_customer(): void
+    {
+        $coordinator = User::factory()->create(['role' => 'lab_coordinator']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-028',
+            'legal_name' => 'Sable Appliances Private Limited',
+            'brand_name' => 'Sable',
+            'status' => 'active',
+        ]);
+        $lab = Lab::query()->create(['name' => 'Bay Test House', 'code' => 'BTH', 'city' => 'Chennai', 'active' => true]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 302-2-80',
+            'title' => 'Ceiling fans',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 18000,
+            'tat_days' => 10,
+        ]);
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'lab_id' => $lab->id,
+            'status' => 'testing',
+            'sample_condition' => 'intact',
+            'quoted_price' => 22000,
+            'lab_cost' => 18000,
+            'owner_id' => $coordinator->id,
+            'due_on' => '2026-12-18',
+        ])->assertRedirect();
+
+        $order = TestOrder::query()->firstOrFail();
+
+        $this->actingAs($coordinator)->patch(route('testing.update', $order), [
+            'status' => 'issued',
+            'sample_condition' => 'intact',
+            'owner_id' => $coordinator->id,
+            'report_on' => '2026-12-18',
+            'due_on' => '2026-12-18',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('drive_nodes', [
+            'customer_id' => $customer->id,
+            'name' => $order->code.'-report.pdf',
+            'kind' => 'file',
+        ]);
+
+        $this->actingAs($coordinator)->get(route('calendar.index', ['month' => '2026-12']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('events', 1)
+                ->where('events.0.kind', 'Testing')
+                ->where('events.0.person_id', $coordinator->id));
+
+        $this->actingAs($coordinator)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('bench', 0));
+    }
+
+    public function test_a_delivered_project_opens_a_renewal_lead_a_month_ahead(): void
+    {
+        Carbon::setTestNow('2026-12-01');
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-029',
+            'legal_name' => 'Lotus Fans Private Limited',
+            'brand_name' => 'Lotus Fans',
+            'status' => 'active',
+            'city' => 'Indore',
+        ]);
+        $customer->contacts()->create([
+            'name' => 'Imran Qureshi',
+            'email' => 'imran@lotus.test',
+            'is_primary' => true,
+        ]);
+        $project = Project::query()->create([
+            'customer_id' => $customer->id,
+            'code' => 'PRJ-26-014',
+            'name' => 'BIS for ceiling fans',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ]);
+
+        $this->actingAs($director)->patch(route('projects.update', $project), [
+            'status' => 'delivered',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $director->id,
+            'requires_renewal' => true,
+            'renewal_months' => 12,
+            'renewal_on' => '2026-12-20',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $project->refresh();
+        $this->assertTrue($project->requires_renewal);
+        $this->assertSame('delivered', $project->status);
+        $this->assertSame('2026-12-20', $project->renewal_on?->toDateString());
+
+        $this->artisan('meridian:renewal-leads')->assertSuccessful();
+
+        $lead = Lead::query()->where('source', 'renewal')->first();
+        $this->assertInstanceOf(Lead::class, $lead);
+        $this->assertSame($customer->id, $lead->customer_id);
+        $this->assertSame('Imran Qureshi', $lead->contact_name);
+        $this->assertSame('BIS for ceiling fans renewal', $lead->product_interest);
+
+        $this->artisan('meridian:renewal-leads')->assertSuccessful();
+        $this->assertSame(1, Lead::query()->where('source', 'renewal')->count());
+        $this->assertSame('2027-12-20', $project->fresh()?->renewal_on?->toDateString());
+
+        Project::query()->create([
+            'customer_id' => $customer->id,
+            'code' => 'PRJ-26-015',
+            'name' => 'Later renewal',
+            'status' => 'delivered',
+            'requires_renewal' => true,
+            'renewal_months' => 12,
+            'renewal_on' => '2027-06-01',
+            'delivered_on' => '2026-12-01',
+            'owner_id' => $director->id,
+        ]);
+
+        $this->artisan('meridian:renewal-leads')->assertSuccessful();
+        $this->assertSame(1, Lead::query()->where('source', 'renewal')->count());
+        Carbon::setTestNow();
+    }
+
+    public function test_a_quotation_format_can_be_edited_and_the_import_leaves_it(): void
+    {
+        $this->artisan('meridian:import-library')->assertSuccessful();
+        $finance = User::factory()->create(['role' => 'finance']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $template = QuotationTemplate::query()->where('name', 'BEE Star Label Consultancy')->first();
+        $this->assertInstanceOf(QuotationTemplate::class, $template);
+
+        $this->actingAs($consultant)->patch(route('library.update', $template), [
+            'name' => 'Should not stick',
+            'kind' => 'consulting',
+            'active' => true,
+            'sections' => [],
+            'cost_lines' => [],
+            'test_lines' => [],
+        ])->assertForbidden();
+
+        $this->actingAs($finance)->patch(route('library.update', $template), [
+            'name' => 'BEE Star Label Consultancy',
+            'kind' => 'consulting',
+            'family' => 'BEE',
+            'standard' => 'IS 17821',
+            'validity_days' => 30,
+            'active' => true,
+            'sections' => [[
+                'key' => 'payment_terms',
+                'body' => 'Fifty percent with the order.',
+            ]],
+            'cost_lines' => [[
+                'particulars' => 'Consultancy',
+                'qty' => 1,
+                'unit_price' => 45000,
+                'destination' => 'Payable to Instacertify',
+            ]],
+            'test_lines' => [[
+                'test_name' => 'Star rating',
+                'standard' => 'IS 17821',
+                'unit_price' => 8000,
+                'samples' => 1,
+            ]],
+        ])->assertRedirect();
+
+        $template->refresh();
+        $this->assertTrue($template->customized);
+        $this->assertSame('Consultancy', $template->cost_lines[0]['particulars'] ?? null);
+        $this->assertEquals(45000, $template->cost_lines[0]['unit_price'] ?? null);
+        $this->assertSame('Fifty percent with the order.', $template->sections['payment_terms'] ?? null);
+
+        $this->artisan('meridian:import-library')->assertSuccessful();
+        $template->refresh();
+        $this->assertEquals(45000, $template->cost_lines[0]['unit_price'] ?? null);
+        $this->assertSame('Fifty percent with the order.', $template->sections['payment_terms'] ?? null);
+
+        $this->actingAs($finance)->post(route('library.store'))->assertRedirect();
+        $created = QuotationTemplate::query()->whereNull('external_id')->first();
+        $this->assertInstanceOf(QuotationTemplate::class, $created);
+        $this->assertTrue($created->customized);
+    }
+
+    public function test_project_time_is_priced_for_the_director_only(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-041',
+            'legal_name' => 'Sagar Pumps Private Limited',
+            'brand_name' => 'Sagar Pumps',
+            'status' => 'active',
+            'city' => 'Lucknow',
+            'state' => 'Uttar Pradesh',
+        ]);
+        $project = Project::query()->create([
+            'customer_id' => $customer->id,
+            'code' => 'PRJ-26-041',
+            'name' => 'BIS for pumps',
+            'status' => 'active',
+            'owner_id' => $consultant->id,
+        ]);
+
+        $this->actingAs($consultant)->post(route('work-categories.store'), [
+            'name' => 'Pump testing',
+            'hourly_rate' => 97531.25,
+        ])->assertForbidden();
+
+        $this->actingAs($director)->post(route('work-categories.store'), [
+            'name' => 'Pump testing',
+            'hourly_rate' => 97531.25,
+        ])->assertRedirect();
+
+        $category = WorkCategory::query()->where('name', 'Pump testing')->firstOrFail();
+        $this->assertSame('97531.25', $category->hourly_rate);
+
+        $this->actingAs($consultant)->patch(route('work-categories.update', $category), [
+            'hourly_rate' => 1,
+        ])->assertForbidden();
+        $this->assertSame('97531.25', $category->refresh()->hourly_rate);
+
+        $this->actingAs($consultant)->patch(route('projects.update', $project), [
+            'status' => 'active',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $consultant->id,
+            'work_category_id' => $category->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($consultant)->post(route('projects.time.store', $project), [
+            'hours' => 2,
+            'note' => 'Sample dispatch follow-up',
+        ])->assertRedirect();
+
+        $hidden = $this->actingAs($consultant)->get(route('projects.show', $project));
+        $hidden->assertOk();
+        $hidden->assertInertia(fn (Assert $page) => $page
+            ->where('director', false)
+            ->where('time.hours', 2)
+            ->where('time.rate', null)
+            ->where('time.value', null)
+            ->where('time.entries.0.note', 'Sample dispatch follow-up')
+            ->missing('categories.0.hourly_rate'));
+        $this->assertStringNotContainsString('97531', $hidden->getContent() ?: '');
+        $this->assertStringNotContainsString('hourly_rate', $hidden->getContent() ?: '');
+
+        $shown = $this->actingAs($director)->get(route('projects.show', $project));
+        $shown->assertOk();
+        $shown->assertInertia(fn (Assert $page) => $page
+            ->where('director', true)
+            ->where('time.hours', 2)
+            ->where('time.rate', (float) '97531.25')
+            ->where('time.value', round(2 * (float) '97531.25', 2)));
+
+        $board = $this->actingAs($consultant)->get(route('projects.index'));
+        $board->assertOk();
+        $this->assertStringNotContainsString('97531', $board->getContent() ?: '');
+        $this->assertStringNotContainsString('hourly_rate', $board->getContent() ?: '');
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'project_id' => $project->id,
+            'work_category_id' => $category->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Pump testing quotation',
+            'items' => [[
+                'description' => 'IS 8034 pump test',
+                'qty' => 1,
+                'unit_price' => 15000,
+                'tat_days' => 10,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->where('subject', 'Pump testing quotation')->firstOrFail();
+        $this->assertSame($category->id, $quotation->work_category_id);
+
+        $quotePage = $this->actingAs($finance)->get(route('quotations.create'));
+        $quotePage->assertOk();
+        $quotePage->assertInertia(fn (Assert $page) => $page
+            ->where('director', false)
+            ->where('categories.0.name', 'Pump testing')
+            ->missing('categories.0.hourly_rate'));
+        $this->assertStringNotContainsString('97531', $quotePage->getContent() ?: '');
+    }
+
+    public function test_each_certification_keeps_its_own_document_list_on_the_customer(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-077',
+            'legal_name' => 'Harbor Appliances Private Limited',
+            'brand_name' => 'Harbor',
+            'status' => 'active',
+            'city' => 'Pune',
+        ]);
+        $other = Customer::query()->create([
+            'code' => 'CUS-26-078',
+            'legal_name' => 'Other Mills Private Limited',
+            'brand_name' => 'Other Mills',
+            'status' => 'active',
+            'city' => 'Pune',
+        ]);
+
+        $this->actingAs($director)->post(route('certifications.store'), [
+            'customer_id' => $customer->id,
+            'scheme' => 'BIS',
+            'subtype' => 'CRS',
+            'product' => 'Adapter',
+            'stage' => 'documents',
+            'owner_id' => $director->id,
+        ])->assertRedirect();
+
+        $this->actingAs($director)->post(route('certifications.store'), [
+            'customer_id' => $customer->id,
+            'scheme' => 'BIS',
+            'subtype' => 'ISI',
+            'product' => 'Mixer',
+            'stage' => 'documents',
+            'owner_id' => $director->id,
+        ])->assertRedirect();
+
+        $crs = Certification::query()->where('subtype', 'CRS')->firstOrFail();
+        $isi = Certification::query()->where('subtype', 'ISI')->firstOrFail();
+        $crsRequest = DocumentRequest::query()->where('certification_id', $crs->id)->firstOrFail();
+        $isiRequest = DocumentRequest::query()->where('certification_id', $isi->id)->firstOrFail();
+
+        $this->assertSame($customer->id, $crsRequest->customer_id);
+        $this->assertSame($customer->id, $isiRequest->customer_id);
+        $this->assertTrue($crsRequest->items()->where('name', 'Test report from a BIS-recognised laboratory')->exists());
+        $this->assertFalse($crsRequest->items()->where('name', 'Factory layout plan')->exists());
+        $this->assertTrue($isiRequest->items()->where('name', 'Factory layout plan')->exists());
+        $this->assertFalse($isiRequest->items()->where('name', 'Test report from a BIS-recognised laboratory')->exists());
+
+        $item = $crsRequest->items()->firstOrFail();
+        $this->actingAs($director)->patch(route('documents.items.update', $item), ['received' => true])->assertRedirect();
+        $this->assertTrue($item->fresh()?->received);
+        $this->assertSame(0, $isiRequest->items()->where('received', true)->count());
+
+        $this->actingAs($director)->get(route('certifications.show', $crs))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('certification.document_request.customer_id', $customer->id)
+                ->has('certification.document_request.items', 9)
+                ->where('certification.document_request.items.8.name', 'Test report from a BIS-recognised laboratory'));
+
+        $this->actingAs($director)->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('customer.document_requests', 2)
+                ->where('customer.document_requests.0.customer_id', $customer->id));
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $other->id,
+            'certification_id' => $crs->id,
+            'title' => 'Wrong customer',
+            'items' => ['GST certificate'],
+        ])->assertSessionHasErrors('certification_id');
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $customer->id,
+            'certification_id' => $crs->id,
+            'title' => 'Second list',
+            'items' => ['GST certificate'],
+        ])->assertRedirect();
+
+        $this->assertSame(1, DocumentRequest::query()->where('certification_id', $crs->id)->count());
+    }
+
+    public function test_a_shared_quotation_stays_editable_until_the_customer_decides(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-220',
+            'legal_name' => 'Northwind Appliances Private Limited',
+            'brand_name' => 'Northwind',
+            'status' => 'active',
+            'city' => 'Noida',
+        ]);
+        $payload = [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-01',
+            'valid_until' => '2026-12-31',
+            'subject' => 'Mixer grinder BIS CRS',
+            'items' => [[
+                'description' => 'BIS CRS coordination',
+                'qty' => 1,
+                'unit_price' => 97531.25,
+                'tat_days' => 10,
+            ]],
+        ];
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertRedirect();
+        $quotation = Quotation::query()->firstOrFail();
+
+        $this->actingAs($consultant)->get(route('quotations.index'))->assertOk();
+        $this->actingAs($consultant)->post(route('quotations.share', $quotation))->assertForbidden();
+
+        $this->actingAs($finance)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('sent', $quotation->status);
+        $this->assertNotNull($quotation->share_token);
+        $this->assertNotNull($quotation->shared_at);
+
+        $this->actingAs($finance)->get(route('quotations.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('quotations.0.editable', true)
+                ->where('quotations.0.status', 'sent'));
+
+        $this->get(route('quotations.public', $quotation->share_token))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('quotations/public')
+                ->where('quotation.number', $quotation->number)
+                ->where('quotation.status', 'sent'));
+
+        $this->get(route('quotations.public.pdf', $quotation->share_token))->assertOk();
+        $this->assertStringStartsWith('%PDF', (string) $this->get(route('quotations.public.pdf', $quotation->share_token))->getContent());
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'accepted',
+            'note' => 'Please proceed',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('accepted', $quotation->status);
+        $this->assertSame('Please proceed', $quotation->decision_note);
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'declined',
+            'note' => 'Changed our mind',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('accepted', $quotation->status);
+        $this->assertSame('Please proceed', $quotation->decision_note);
+
+        $this->actingAs($finance)->put(route('quotations.update', $quotation), [
+            ...$payload,
+            'subject' => 'Changed after acceptance',
+        ])->assertSessionHasErrors('status');
+        $quotation->refresh();
+        $this->assertSame('Mixer grinder BIS CRS', $quotation->subject);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            ...$payload,
+            'subject' => 'Second quotation',
+        ])->assertRedirect();
+        $second = Quotation::query()->where('subject', 'Second quotation')->firstOrFail();
+        $this->actingAs($finance)->post(route('quotations.share', $second))->assertRedirect();
+        $second->refresh();
+        $this->actingAs($finance)->put(route('quotations.update', $second), [
+            ...$payload,
+            'status' => 'sent',
+            'subject' => 'Second quotation, revised',
+        ])->assertRedirect();
+        $second->refresh();
+        $this->assertSame('Second quotation, revised', $second->subject);
+
+        $this->post(route('quotations.decide', $second->share_token), [
+            'decision' => 'declined',
+            'note' => 'Scope is too wide',
+        ])->assertRedirect();
+        $second->refresh();
+        $this->assertSame('declined', $second->status);
+        $this->assertSame('Scope is too wide', $second->decision_note);
+
+        $this->get(route('quotations.public', 'not-a-real-token'))->assertNotFound();
+    }
+
+    public function test_global_search_respects_module_permissions_and_finds_records(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $finance = User::factory()->create(['role' => 'finance']);
+
+        $customer = Customer::create([
+            'code' => 'CUS-26-301',
+            'brand_name' => 'ZohoVolt Devices',
+            'legal_name' => 'ZohoVolt Devices Pvt Ltd',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ]);
+
+        Lead::create([
+            'company' => 'ZohoVolt Labs Lead',
+            'contact_name' => 'Ananya',
+            'source' => 'website',
+            'stage' => 'qualified',
+            'owner_id' => $director->id,
+        ]);
+
+        $directorResults = $this->actingAs($director)
+            ->getJson(route('search', ['q' => 'ZohoVolt']))
+            ->assertOk()
+            ->json('results');
+
+        $kinds = collect($directorResults)->pluck('kind')->all();
+        $this->assertContains('Customer', $kinds);
+        $this->assertContains('Lead', $kinds);
+
+        $financeResults = $this->actingAs($finance)
+            ->getJson(route('search', ['q' => 'ZohoVolt']))
+            ->assertOk()
+            ->json('results');
+
+        $financeKinds = collect($financeResults)->pluck('kind')->all();
+        $this->assertContains('Customer', $financeKinds);
+        $this->assertNotContains('Lead', $financeKinds);
+        $this->assertSame($customer->brand_name, $financeResults[0]['title']);
+    }
+
+    public function test_lead_to_quotation_to_project_knitted_workflow_and_inline_status(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+
+        $template = QuotationTemplate::create([
+            'name' => 'BIS CRS Adapter Format',
+            'kind' => 'consulting',
+            'service_name' => 'BIS CRS Registration',
+            'certification_type' => 'BIS CRS',
+            'timeline' => '35-45 Working Days',
+            'validity_days' => 30,
+            'sections' => ['scope' => '<p>End-to-end BIS CRS registration.</p>'],
+            'cost_lines' => [[
+                'title' => 'Consultancy Fee',
+                'amount' => 45000,
+                'destination' => 'Payable to Instacertify',
+            ]],
+            'test_lines' => [[
+                'title' => 'IS 13252 Safety Test',
+                'amount' => 32000,
+            ]],
+            'active' => true,
+        ]);
+
+        $lead = Lead::create([
+            'company' => 'Apex Power India',
+            'contact_name' => 'Ritesh Sharma',
+            'email' => 'ritesh@apexpower.test',
+            'phone' => '+91 98100 11111',
+            'source' => 'website',
+            'stage' => 'qualified',
+            'owner_id' => $director->id,
+        ]);
+
+        $response = $this->actingAs($director)->post(route('leads.quote', $lead));
+        $lead->refresh();
+        $this->assertNotNull($lead->customer_id);
+        $this->assertSame('quoted', $lead->stage);
+        $response->assertRedirect(route('quotations.create', [
+            'customer' => $lead->customer_id,
+            'lead' => $lead->id,
+        ]));
+
+        $this->actingAs($director)
+            ->get(route('quotations.create', ['customer' => $lead->customer_id, 'lead' => $lead->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('finance/quote')
+                ->where('defaults.customer_id', $lead->customer_id)
+                ->where('defaults.lead_id', $lead->id)
+                ->where('templates.0.service_name', 'BIS CRS Registration'));
+
+        $this->actingAs($director)->post(route('quotations.store'), [
+            'customer_id' => $lead->customer_id,
+            'lead_id' => $lead->id,
+            'quotation_template_id' => $template->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-02',
+            'valid_until' => '2027-01-01',
+            'subject' => 'BIS CRS Registration for Power Adapter',
+            'service_name' => 'BIS CRS Registration',
+            'certification_type' => 'BIS CRS',
+            'timeline' => '35-45 Working Days',
+            'sections' => [
+                'scope' => 'End-to-end BIS CRS registration.',
+            ],
+            'items' => [
+                [
+                    'description' => 'Consultancy Fee',
+                    'destination' => 'Payable to Instacertify',
+                    'category' => 'cost',
+                    'qty' => 1,
+                    'unit_price' => 45000,
+                    'tat_days' => 15,
+                ],
+                [
+                    'description' => 'IS 13252 Safety Test',
+                    'destination' => 'Payable to Laboratory',
+                    'category' => 'test',
+                    'qty' => 1,
+                    'unit_price' => 32000,
+                    'tat_days' => 20,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->where('lead_id', $lead->id)->firstOrFail();
+        $this->assertSame($template->id, $quotation->quotation_template_id);
+        $this->assertSame('BIS CRS', $quotation->certification_type);
+        $this->assertSame('35-45 Working Days', $quotation->timeline);
+        $this->assertCount(1, $quotation->sections ?? []);
+        $this->assertSame('Payable to Laboratory', $quotation->items()->where('category', 'test')->value('destination'));
+
+        $this->actingAs($director)
+            ->patch(route('quotations.status', $quotation), ['status' => 'sent'])
+            ->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('sent', $quotation->status);
+
+        $this->actingAs($director)
+            ->post(route('quotations.project', $quotation))
+            ->assertRedirect();
+        $quotation->refresh();
+        $this->assertNotNull($quotation->project_id);
+        $project = Project::query()->findOrFail($quotation->project_id);
+        $this->assertSame($lead->customer_id, $project->customer_id);
+        $this->assertSame(2, $project->tasks()->count());
+
+        $this->actingAs($director)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'accepted',
+        ])->assertRedirect();
+
+        $this->actingAs($director)
+            ->patch(route('quotations.status', $quotation), ['status' => 'draft'])
+            ->assertSessionHasErrors('status');
+    }
+}

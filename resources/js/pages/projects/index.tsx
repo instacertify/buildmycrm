@@ -1,0 +1,697 @@
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import {
+    BoardGroup,
+    ProgressBar,
+    StatusBattery,
+    StatusCell,
+    statusColor,
+} from '@/components/meridian/board-ui';
+import { Field, Metric, Page, Panel } from '@/components/meridian/ui';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { controlClass, formatDate, inr, useCan } from '@/lib/crm';
+import type { Person } from '@/types/crm';
+
+type Project = {
+    id: number;
+    code: string;
+    name: string;
+    summary: string | null;
+    status: string;
+    priority: string;
+    health: string;
+    owner_id: number;
+    target_date: string | null;
+    tasks_count: number;
+    done_tasks_count: number;
+    customer?: { id?: number; brand_name: string } | null;
+    owner?: { name: string } | null;
+    work_category?: { id: number; name: string } | null;
+};
+type WorkCategory = {
+    id: number;
+    name: string;
+    hourly_rate?: number;
+};
+
+const schema = z.object({
+    customer_id: z.coerce.number().int().positive(),
+    name: z.string().min(2),
+    summary: z.string().optional(),
+    status: z.string().min(1),
+    priority: z.string().min(1),
+    health: z.string().min(1),
+    owner_id: z.coerce.number().int().positive(),
+    work_category_id: z.string().optional(),
+    target_date: z.string().optional(),
+});
+
+export default function ProjectsIndex({
+    projects,
+    customers,
+    people,
+    categories,
+    director,
+}: {
+    projects: Project[];
+    customers: { id: number; brand_name: string }[];
+    people: Person[];
+    categories: WorkCategory[];
+    director: boolean;
+}) {
+    const { catalog, auth } = usePage().props;
+    const can = useCan('projects');
+    const params =
+        typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search)
+            : new URLSearchParams();
+    const initialCustomer = Number(params.get('customer') || 0);
+
+    const [open, setOpen] = useState(params.get('new') === '1');
+    const [view, setView] = useState<'groups' | 'kanban'>('groups');
+    const [showCategories, setShowCategories] = useState(false);
+    const [search, setSearch] = useState('');
+    const [categoryName, setCategoryName] = useState('');
+    const [categoryRate, setCategoryRate] = useState('');
+
+    const form = useForm<
+        z.input<typeof schema>,
+        unknown,
+        z.output<typeof schema>
+    >({
+        resolver: zodResolver(schema),
+        defaultValues: {
+            customer_id: initialCustomer || customers[0]?.id || 0,
+            name: '',
+            summary: '',
+            status: 'planned',
+            priority: 'medium',
+            health: 'on_track',
+            owner_id: auth.user?.id ?? people[0]?.id ?? 1,
+            work_category_id: '',
+            target_date: '',
+        },
+    });
+
+    const filtered = projects.filter((project) => {
+        const needle = search.trim().toLowerCase();
+        if (!needle) return true;
+        return [
+            project.code,
+            project.name,
+            project.customer?.brand_name ?? '',
+            project.owner?.name ?? '',
+            project.work_category?.name ?? '',
+        ]
+            .join(' ')
+            .toLowerCase()
+            .includes(needle);
+    });
+
+    function patchProject(project: Project, updates: Record<string, unknown>) {
+        router.patch(
+            `/projects/${project.id}`,
+            {
+                status: project.status,
+                priority: project.priority,
+                health: project.health,
+                owner_id: project.owner_id,
+                target_date: project.target_date?.slice(0, 10) ?? null,
+                summary: project.summary,
+                ...updates,
+            },
+            { preserveScroll: true },
+        );
+    }
+
+    const activeCount = filtered.filter(
+        (p) => !['done', 'delivered', 'cancelled'].includes(p.status),
+    ).length;
+    const atRiskCount = filtered.filter(
+        (p) => p.health === 'at_risk' || p.health === 'off_track',
+    ).length;
+    const deliveredCount = filtered.filter(
+        (p) => p.status === 'delivered' || p.status === 'done',
+    ).length;
+
+    return (
+        <>
+            <Head title="Projects" />
+            <Page
+                eyebrow="Monday-style execution"
+                title="Projects"
+                description="Color-coded project board. Click any status, priority or health block to update on the spot."
+                actions={
+                    <>
+                        <div className="flex rounded-lg border bg-card p-0.5">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={
+                                    view === 'groups' ? 'default' : 'ghost'
+                                }
+                                onClick={() => setView('groups')}
+                            >
+                                Color board
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={
+                                    view === 'kanban' ? 'default' : 'ghost'
+                                }
+                                onClick={() => setView('kanban')}
+                            >
+                                Kanban
+                            </Button>
+                        </div>
+                        {can.write ? (
+                            <Button type="button" onClick={() => setOpen(true)}>
+                                New project
+                            </Button>
+                        ) : null}
+                    </>
+                }
+            >
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <Metric
+                        label="Active projects"
+                        value={String(activeCount)}
+                        hint={`${filtered.length} total on board`}
+                        accent="#225175"
+                    />
+                    <Metric
+                        label="Needs attention"
+                        value={String(atRiskCount)}
+                        hint="At risk or off track"
+                        accent={atRiskCount > 0 ? '#e2445c' : '#00c875'}
+                    />
+                    <Metric
+                        label="Completed / Delivered"
+                        value={String(deliveredCount)}
+                        hint="Ready for renewals & billing"
+                        accent="#00c875"
+                    />
+                    <Panel className="flex flex-col justify-between p-4">
+                        <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                            Health overview
+                        </p>
+                        <div className="my-2">
+                            <StatusBattery
+                                values={filtered.map((p) => p.health)}
+                                labels={catalog.health}
+                                className="h-3.5"
+                            />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Color breakdown across all projects
+                        </p>
+                    </Panel>
+                </div>
+
+                {director ? (
+                    <Panel className="p-4">
+                        <button
+                            type="button"
+                            onClick={() => setShowCategories((prev) => !prev)}
+                            className="flex w-full items-center justify-between text-left"
+                        >
+                            <div className="flex items-center gap-2">
+                                {showCategories ? (
+                                    <ChevronDown className="size-4 text-[#225175]" />
+                                ) : (
+                                    <ChevronRight className="size-4 text-[#225175]" />
+                                )}
+                                <div>
+                                    <h2 className="text-sm font-semibold">
+                                        Categories of work ({categories.length})
+                                    </h2>
+                                    <p className="text-xs text-muted-foreground">
+                                        The hourly price is the admin rate. Only
+                                        you can see it, and it prices the hours
+                                        logged on a project.
+                                    </p>
+                                </div>
+                            </div>
+                        </button>
+                        {showCategories ? (
+                            <div className="mt-3 space-y-3 border-t pt-3">
+                                <form
+                                    className="grid gap-3 sm:grid-cols-[1fr_160px_auto]"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        router.post(
+                                            '/work-categories',
+                                            {
+                                                name: categoryName,
+                                                hourly_rate: categoryRate,
+                                            },
+                                            {
+                                                preserveScroll: true,
+                                                onSuccess: () => {
+                                                    setCategoryName('');
+                                                    setCategoryRate('');
+                                                },
+                                            },
+                                        );
+                                    }}
+                                >
+                                    <Input
+                                        value={categoryName}
+                                        placeholder="Category name"
+                                        onChange={(event) =>
+                                            setCategoryName(event.target.value)
+                                        }
+                                    />
+                                    <Input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={categoryRate}
+                                        placeholder="Price per hour"
+                                        onChange={(event) =>
+                                            setCategoryRate(event.target.value)
+                                        }
+                                    />
+                                    <Button type="submit">Add category</Button>
+                                </form>
+                                <div className="space-y-2">
+                                    {categories.map((category) => (
+                                        <form
+                                            key={category.id}
+                                            className="flex items-center justify-between gap-3 text-sm"
+                                            onSubmit={(event) => {
+                                                event.preventDefault();
+                                                const rate = new FormData(
+                                                    event.currentTarget,
+                                                ).get('hourly_rate');
+                                                router.patch(
+                                                    `/work-categories/${category.id}`,
+                                                    { hourly_rate: rate },
+                                                    { preserveScroll: true },
+                                                );
+                                            }}
+                                        >
+                                            <span>{category.name}</span>
+                                            <span className="flex items-center gap-2">
+                                                <Input
+                                                    name="hourly_rate"
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.01"
+                                                    className="h-8 w-28"
+                                                    defaultValue={
+                                                        category.hourly_rate
+                                                    }
+                                                    aria-label={`${category.name} price per hour`}
+                                                />
+                                                <span className="text-xs text-muted-foreground">
+                                                    {inr(
+                                                        category.hourly_rate ??
+                                                            0,
+                                                    )}{' '}
+                                                    / hour
+                                                </span>
+                                                <Button
+                                                    type="submit"
+                                                    variant="outline"
+                                                    size="sm"
+                                                >
+                                                    Save price
+                                                </Button>
+                                            </span>
+                                        </form>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
+                    </Panel>
+                ) : null}
+
+                <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Filter projects by code, name, customer or owner..."
+                    className="max-w-sm bg-white"
+                />
+
+                {view === 'kanban' ? (
+                    <div className="flex gap-3 overflow-x-auto pb-2">
+                        {Object.entries(catalog.project_statuses).map(
+                            ([status, label]) => {
+                                const rows = filtered.filter(
+                                    (project) => project.status === status,
+                                );
+                                if (rows.length === 0) return null;
+                                const tone = statusColor(status);
+                                return (
+                                    <div
+                                        key={status}
+                                        className="flex w-76 shrink-0 flex-col rounded-xl border bg-white/70"
+                                    >
+                                        <div
+                                            className={`flex items-center justify-between rounded-t-xl px-3 py-2.5 ${tone.bg} ${tone.text}`}
+                                        >
+                                            <span className="text-xs font-bold tracking-wide uppercase">
+                                                {label}
+                                            </span>
+                                            <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] font-semibold">
+                                                {rows.length}
+                                            </span>
+                                        </div>
+                                        <div className="space-y-2.5 p-2.5">
+                                            {rows.map((project) => (
+                                                <div
+                                                    key={project.id}
+                                                    className="space-y-2 rounded-lg border bg-white p-3 shadow-xs"
+                                                    style={{
+                                                        borderLeftWidth: '3px',
+                                                        borderLeftColor:
+                                                            tone.hex,
+                                                    }}
+                                                >
+                                                    <Link
+                                                        href={`/projects/${project.id}`}
+                                                        className="block font-semibold hover:text-[#225175]"
+                                                    >
+                                                        {project.name}
+                                                    </Link>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {project.code} ·{' '}
+                                                        {
+                                                            project.customer
+                                                                ?.brand_name
+                                                        }
+                                                    </p>
+                                                    <ProgressBar
+                                                        done={
+                                                            project.done_tasks_count
+                                                        }
+                                                        total={
+                                                            project.tasks_count
+                                                        }
+                                                    />
+                                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                                        <StatusCell
+                                                            value={
+                                                                project.priority
+                                                            }
+                                                            options={
+                                                                catalog.priorities
+                                                            }
+                                                            disabled={
+                                                                !can.write
+                                                            }
+                                                            className="h-7 min-w-[90px]"
+                                                            onChange={(
+                                                                priority,
+                                                            ) =>
+                                                                patchProject(
+                                                                    project,
+                                                                    {
+                                                                        priority,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                        <StatusCell
+                                                            value={
+                                                                project.health
+                                                            }
+                                                            options={
+                                                                catalog.health
+                                                            }
+                                                            disabled={
+                                                                !can.write
+                                                            }
+                                                            className="h-7 min-w-[90px]"
+                                                            onChange={(
+                                                                health,
+                                                            ) =>
+                                                                patchProject(
+                                                                    project,
+                                                                    { health },
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            },
+                        )}
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        {Object.entries(catalog.project_statuses).map(
+                            ([status, label]) => {
+                                const rows = filtered.filter(
+                                    (project) => project.status === status,
+                                );
+                                if (rows.length === 0) return null;
+                                return (
+                                    <BoardGroup
+                                        key={status}
+                                        title={label}
+                                        statusKey={status}
+                                        count={rows.length}
+                                        batteryValues={rows.map(
+                                            (r) => r.priority,
+                                        )}
+                                        batteryLabels={catalog.priorities}
+                                    >
+                                        <div className="hidden grid-cols-[88px_1fr_132px_124px_124px_130px_110px] gap-3 border-b bg-[#f7fbfd] px-4 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase lg:grid">
+                                            <span>Code</span>
+                                            <span>Project & customer</span>
+                                            <span>Status</span>
+                                            <span>Priority</span>
+                                            <span>Health</span>
+                                            <span>Tasks</span>
+                                            <span>Owner</span>
+                                        </div>
+                                        {rows.map((project) => (
+                                            <div
+                                                key={project.id}
+                                                className="grid gap-3 border-b px-4 py-3 text-sm transition last:border-b-0 hover:bg-[#f7fbfd] lg:grid-cols-[88px_1fr_132px_124px_124px_130px_110px] lg:items-center"
+                                            >
+                                                <Link
+                                                    href={`/projects/${project.id}`}
+                                                    className="font-mono text-xs font-semibold text-[#225175] hover:underline"
+                                                >
+                                                    {project.code}
+                                                </Link>
+                                                <div className="min-w-0">
+                                                    <Link
+                                                        href={`/projects/${project.id}`}
+                                                        className="font-medium hover:text-[#225175] hover:underline"
+                                                    >
+                                                        {project.name}
+                                                    </Link>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {
+                                                            project.customer
+                                                                ?.brand_name
+                                                        }
+                                                        {project.work_category
+                                                            ? ` · ${project.work_category.name}`
+                                                            : ''}
+                                                        {project.target_date
+                                                            ? ` · Due ${formatDate(project.target_date)}`
+                                                            : ''}
+                                                    </p>
+                                                </div>
+                                                <StatusCell
+                                                    value={project.status}
+                                                    options={
+                                                        catalog.project_statuses
+                                                    }
+                                                    disabled={!can.write}
+                                                    onChange={(next) =>
+                                                        patchProject(project, {
+                                                            status: next,
+                                                        })
+                                                    }
+                                                />
+                                                <StatusCell
+                                                    value={project.priority}
+                                                    options={catalog.priorities}
+                                                    disabled={!can.write}
+                                                    onChange={(priority) =>
+                                                        patchProject(project, {
+                                                            priority,
+                                                        })
+                                                    }
+                                                />
+                                                <StatusCell
+                                                    value={project.health}
+                                                    options={catalog.health}
+                                                    disabled={!can.write}
+                                                    onChange={(health) =>
+                                                        patchProject(project, {
+                                                            health,
+                                                        })
+                                                    }
+                                                />
+                                                <ProgressBar
+                                                    done={
+                                                        project.done_tasks_count
+                                                    }
+                                                    total={project.tasks_count}
+                                                />
+                                                <span className="truncate text-xs text-muted-foreground">
+                                                    {project.owner?.name}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </BoardGroup>
+                                );
+                            },
+                        )}
+                    </div>
+                )}
+            </Page>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>New project</DialogTitle>
+                    </DialogHeader>
+                    <form
+                        className="grid gap-3"
+                        onSubmit={form.handleSubmit((values) =>
+                            router.post('/projects', {
+                                ...values,
+                                target_date: values.target_date || null,
+                                work_category_id:
+                                    values.work_category_id || null,
+                            }),
+                        )}
+                    >
+                        <Field label="Customer">
+                            <select
+                                className={controlClass}
+                                {...form.register('customer_id')}
+                            >
+                                {customers.map((customer) => (
+                                    <option
+                                        key={customer.id}
+                                        value={customer.id}
+                                    >
+                                        {customer.brand_name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Name"
+                            error={form.formState.errors.name?.message}
+                        >
+                            <Input {...form.register('name')} />
+                        </Field>
+                        <Field label="Summary">
+                            <Input {...form.register('summary')} />
+                        </Field>
+                        <Field label="Category of work">
+                            <select
+                                className={controlClass}
+                                {...form.register('work_category_id')}
+                            >
+                                <option value="">None</option>
+                                {categories.map((category) => (
+                                    <option
+                                        key={category.id}
+                                        value={category.id}
+                                    >
+                                        {category.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Status">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('status')}
+                                >
+                                    {Object.entries(
+                                        catalog.project_statuses,
+                                    ).map(([key, label]) => (
+                                        <option key={key} value={key}>
+                                            {label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Priority">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('priority')}
+                                >
+                                    {Object.entries(catalog.priorities).map(
+                                        ([key, label]) => (
+                                            <option key={key} value={key}>
+                                                {label}
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            </Field>
+                            <Field label="Health">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('health')}
+                                >
+                                    {Object.entries(catalog.health).map(
+                                        ([key, label]) => (
+                                            <option key={key} value={key}>
+                                                {label}
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            </Field>
+                            <Field label="Owner">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('owner_id')}
+                                >
+                                    {people.map((person) => (
+                                        <option
+                                            key={person.id}
+                                            value={person.id}
+                                        >
+                                            {person.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Target">
+                                <Input
+                                    type="date"
+                                    {...form.register('target_date')}
+                                />
+                            </Field>
+                        </div>
+                        <Button type="submit">Open project</Button>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+ProjectsIndex.layout = {
+    breadcrumbs: [{ title: 'Projects', href: '/projects' }],
+};
