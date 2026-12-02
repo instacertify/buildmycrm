@@ -1,8 +1,9 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
-import { controlClass, formatDate, labelOf, useCan } from '@/lib/crm';
+import { StatusCell } from '@/components/meridian/board-ui';
+import { Field, Page, Panel } from '@/components/meridian/ui';
+import { controlClass, formatDate, useCan } from '@/lib/crm';
 
 type Sample = {
     id: number;
@@ -33,6 +34,12 @@ export default function SamplesIndex({
 }) {
     const { catalog } = usePage().props;
     const can = useCan('testing');
+    const params =
+        typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search)
+            : new URLSearchParams();
+    const initialCustomer = params.get('customer') ?? '';
+    const initialProject = params.get('project') ?? '';
 
     function create(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -114,52 +121,33 @@ export default function SamplesIndex({
                                         {formatDate(sample.expected_on)}
                                     </td>
                                     <td className="px-4 py-3">
-                                        <StatusPill
+                                        <StatusCell
                                             value={sample.status}
-                                            label={labelOf(
-                                                catalog.sample_statuses,
-                                                sample.status,
-                                            )}
+                                            options={
+                                                catalog.sample_statuses ?? {}
+                                            }
+                                            disabled={!can.write}
+                                            onChange={(nextStatus) =>
+                                                router.patch(
+                                                    `/samples/${sample.id}`,
+                                                    {
+                                                        status: nextStatus,
+                                                        condition:
+                                                            sample.condition,
+                                                        location:
+                                                            sample.location,
+                                                        courier: sample.courier,
+                                                        awb: sample.awb,
+                                                        expected_on:
+                                                            sample.expected_on?.slice(
+                                                                0,
+                                                                10,
+                                                            ) ?? null,
+                                                    },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
                                         />
-                                        {can.write ? (
-                                            <select
-                                                className={`${controlClass} mt-2`}
-                                                defaultValue={sample.status}
-                                                onChange={(event) =>
-                                                    router.patch(
-                                                        `/samples/${sample.id}`,
-                                                        {
-                                                            status: event.target
-                                                                .value,
-                                                            condition:
-                                                                sample.condition,
-                                                            location:
-                                                                sample.location,
-                                                            courier:
-                                                                sample.courier,
-                                                            awb: sample.awb,
-                                                            expected_on:
-                                                                sample.expected_on?.slice(
-                                                                    0,
-                                                                    10,
-                                                                ) ?? null,
-                                                        },
-                                                    )
-                                                }
-                                            >
-                                                {Object.entries(
-                                                    catalog.sample_statuses ??
-                                                        {},
-                                                ).map(([value, label]) => (
-                                                    <option
-                                                        key={value}
-                                                        value={value}
-                                                    >
-                                                        {label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        ) : null}
                                     </td>
                                 </tr>
                             ))}
@@ -188,6 +176,7 @@ export default function SamplesIndex({
                                 <select
                                     name="customer_id"
                                     className={controlClass}
+                                    defaultValue={initialCustomer}
                                     required
                                 >
                                     {customers.map((customer) => (
@@ -204,6 +193,7 @@ export default function SamplesIndex({
                                 <select
                                     name="project_id"
                                     className={controlClass}
+                                    defaultValue={initialProject}
                                 >
                                     <option value="">None</option>
                                     {projects.map((project) => (

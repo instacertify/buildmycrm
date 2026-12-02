@@ -54,7 +54,10 @@ export default function CustomersIndex({
 }) {
     const { catalog, auth } = usePage().props;
     const can = useCan('customers');
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(
+        typeof window !== 'undefined' &&
+            new URLSearchParams(window.location.search).get('new') === '1',
+    );
     const form = useForm<
         z.input<typeof schema>,
         unknown,

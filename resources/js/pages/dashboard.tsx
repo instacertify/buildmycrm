@@ -1,5 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    BadgeCheck,
+    FilePlus2,
+    FlaskConical,
+    FolderKanban,
+    Sparkles,
+} from 'lucide-react';
+import {
     Bar,
     BarChart,
     CartesianGrid,
@@ -8,9 +15,10 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
-import { Button } from '@/components/ui/button';
+import { statusColor } from '@/components/meridian/board-ui';
 import { Metric, Page, Panel, StatusPill } from '@/components/meridian/ui';
-import { formatDate, inr, labelOf } from '@/lib/crm';
+import { Button } from '@/components/ui/button';
+import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
 
 type Attention = {
     kind: string;
@@ -91,7 +99,13 @@ export default function Dashboard({
     canDispatch: boolean;
 }) {
     const { auth, catalog } = usePage().props;
+    const canLeads = useCan('leads');
+    const canFinance = useCan('finance');
+    const canProjects = useCan('projects');
+    const canTesting = useCan('testing');
+    const canCerts = useCan('certifications');
     const maxLab = Math.max(...labs.map((lab) => lab.open_tests_count), 1);
+    const maxStageVal = Math.max(...pipeline.map((p) => p.value), 1);
 
     return (
         <>
@@ -101,38 +115,119 @@ export default function Dashboard({
                 title={`${auth.user?.name?.split(' ')[0] ?? 'Hello'}, here is the desk.`}
                 description="Pipeline, laboratory work, collections and the files that need a person today."
                 actions={
-                    canDispatch ? (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => router.post('/reminders/dispatch')}
-                        >
-                            Run reminder sweep
-                        </Button>
-                    ) : null
+                    <>
+                        {canFinance.write ? (
+                            <Button asChild size="sm" className="gap-1.5">
+                                <Link href="/finance/quotations/create">
+                                    <FilePlus2 className="size-4" />
+                                    New quotation
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canLeads.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link href="/leads?new=1">
+                                    <Sparkles className="size-4" />
+                                    New lead
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canProjects.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link href="/projects?new=1">
+                                    <FolderKanban className="size-4" />
+                                    New project
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canTesting.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link href="/testing?new=1">
+                                    <FlaskConical className="size-4" />
+                                    Book test
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canCerts.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link href="/certifications?new=1">
+                                    <BadgeCheck className="size-4" />
+                                    Certification
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canDispatch ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    router.post('/reminders/dispatch')
+                                }
+                            >
+                                Run reminder sweep
+                            </Button>
+                        ) : null}
+                    </>
                 }
             >
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    <Metric
-                        label="Open pipeline"
-                        value={inr(metrics.pipeline)}
-                        hint={`${metrics.open_leads} leads still in play`}
-                    />
-                    <Metric
-                        label="Tests in motion"
-                        value={String(metrics.open_tests)}
-                        hint="Allocated to partner laboratories"
-                    />
-                    <Metric
-                        label="To collect"
-                        value={inr(metrics.outstanding)}
-                        hint={`${metrics.overdue_invoices} invoices overdue`}
-                    />
-                    <Metric
-                        label="Certificates closing in"
-                        value={String(metrics.expiring_certs)}
-                        hint="Expiring inside 45 days"
-                    />
+                    <Link href="/leads">
+                        <Metric
+                            label="Open pipeline"
+                            value={inr(metrics.pipeline)}
+                            hint={`${metrics.open_leads} leads still in play`}
+                            accent="#579bfc"
+                        />
+                    </Link>
+                    <Link href="/testing">
+                        <Metric
+                            label="Tests in motion"
+                            value={String(metrics.open_tests)}
+                            hint="Allocated to partner laboratories"
+                            accent="#a25ddc"
+                        />
+                    </Link>
+                    <Link href="/finance">
+                        <Metric
+                            label="To collect"
+                            value={inr(metrics.outstanding)}
+                            hint={`${metrics.overdue_invoices} invoices overdue`}
+                            accent={
+                                metrics.overdue_invoices > 0
+                                    ? '#e2445c'
+                                    : '#00c875'
+                            }
+                        />
+                    </Link>
+                    <Link href="/certifications">
+                        <Metric
+                            label="Certificates closing in"
+                            value={String(metrics.expiring_certs)}
+                            hint="Expiring inside 45 days"
+                            accent="#fdab3d"
+                        />
+                    </Link>
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -141,6 +236,7 @@ export default function Dashboard({
                             label="Quote formats"
                             value={String(metrics.formats)}
                             hint="Library ready to price"
+                            accent="#ef6a24"
                         />
                     </Link>
                     <Link href="/samples">
@@ -148,6 +244,7 @@ export default function Dashboard({
                             label="Open samples"
                             value={String(metrics.open_samples)}
                             hint="Not yet reported or discarded"
+                            accent="#0086c0"
                         />
                     </Link>
                     <Link href="/documents">
@@ -155,6 +252,7 @@ export default function Dashboard({
                             label="Document requests"
                             value={String(metrics.open_documents)}
                             hint="Still waiting on a customer"
+                            accent="#00a0b0"
                         />
                     </Link>
                     <Link href="/leads">
@@ -162,6 +260,7 @@ export default function Dashboard({
                             label="Website leads"
                             value={String(metrics.website_leads)}
                             hint="Open enquiries from the site"
+                            accent="#00c875"
                         />
                     </Link>
                 </div>
@@ -169,7 +268,7 @@ export default function Dashboard({
                 <Panel className="p-4">
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         <div>
-                            <p className="text-sm font-medium">
+                            <p className="text-sm font-semibold">
                                 Who is on a test
                             </p>
                             <p className="text-xs text-muted-foreground">
@@ -191,6 +290,10 @@ export default function Dashboard({
                                 <div
                                     key={person.id}
                                     className="rounded-lg border border-[#d3e2ec] p-3"
+                                    style={{
+                                        borderLeftWidth: '4px',
+                                        borderLeftColor: person.accent,
+                                    }}
                                 >
                                     <div className="flex items-center justify-between gap-3">
                                         <div className="flex items-center gap-2">
@@ -217,7 +320,7 @@ export default function Dashboard({
                                         </div>
                                         <Link
                                             href={`/calendar?person=${person.id}`}
-                                            className="text-xs text-[#225175]"
+                                            className="text-xs font-medium text-[#225175] hover:underline"
                                         >
                                             Calendar
                                         </Link>
@@ -227,27 +330,36 @@ export default function Dashboard({
                                             <Link
                                                 key={test.id}
                                                 href="/testing"
-                                                className="flex items-center justify-between gap-2 text-sm"
+                                                className="flex items-center justify-between gap-2 text-sm hover:text-[#225175]"
                                             >
-                                                <span>{test.title}</span>
-                                                <span className="text-xs text-muted-foreground">
-                                                    {test.meta}
-                                                    {test.due
-                                                        ? ` · ${formatDate(test.due)}`
-                                                        : ''}
+                                                <span className="truncate">
+                                                    {test.title}
                                                 </span>
+                                                <StatusPill
+                                                    value={test.status}
+                                                    label={
+                                                        test.due
+                                                            ? formatDate(
+                                                                  test.due,
+                                                              )
+                                                            : test.status
+                                                    }
+                                                />
                                             </Link>
                                         ))}
                                         {person.tasks.map((task) => (
                                             <Link
                                                 key={`task-${task.id}`}
                                                 href={task.href ?? '/projects'}
-                                                className="flex items-center justify-between gap-2 text-sm"
+                                                className="flex items-center justify-between gap-2 text-sm hover:text-[#225175]"
                                             >
-                                                <span>{task.title}</span>
-                                                <span className="text-xs text-muted-foreground">
-                                                    {task.meta}
+                                                <span className="truncate">
+                                                    {task.title}
                                                 </span>
+                                                <StatusPill
+                                                    value={task.status}
+                                                    label={task.meta}
+                                                />
                                             </Link>
                                         ))}
                                     </div>
@@ -261,7 +373,7 @@ export default function Dashboard({
                     <Panel className="p-4">
                         <div className="mb-3 flex items-center justify-between">
                             <div>
-                                <p className="text-sm font-medium">
+                                <p className="text-sm font-semibold">
                                     Invoiced and collected
                                 </p>
                                 <p className="text-xs text-muted-foreground">
@@ -310,7 +422,7 @@ export default function Dashboard({
                         </div>
                     </Panel>
                     <Panel className="p-4">
-                        <p className="text-sm font-medium">Needs a person</p>
+                        <p className="text-sm font-semibold">Needs a person</p>
                         <div className="mt-3 divide-y">
                             {attention.length === 0 ? (
                                 <p className="py-6 text-sm text-muted-foreground">
@@ -321,7 +433,7 @@ export default function Dashboard({
                                 <Link
                                     key={`${item.kind}-${item.title}-${item.meta}`}
                                     href={item.href}
-                                    className="flex items-start justify-between gap-3 py-2.5"
+                                    className="flex items-start justify-between gap-3 py-2.5 hover:text-[#225175]"
                                 >
                                     <div>
                                         <p className="text-[11px] tracking-[0.12em] text-muted-foreground uppercase">
@@ -331,9 +443,10 @@ export default function Dashboard({
                                             {item.title}
                                         </p>
                                     </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        {item.meta}
-                                    </p>
+                                    <StatusPill
+                                        value={item.tone}
+                                        label={item.meta}
+                                    />
                                 </Link>
                             ))}
                         </div>
@@ -342,46 +455,70 @@ export default function Dashboard({
 
                 <div className="grid gap-4 lg:grid-cols-3">
                     <Panel className="p-4">
-                        <p className="text-sm font-medium">Pipeline</p>
-                        <div className="mt-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <p className="text-sm font-semibold">
+                                Interactive pipeline
+                            </p>
+                            <Link
+                                href="/leads"
+                                className="text-xs font-medium text-[#225175] hover:underline"
+                            >
+                                Open board
+                            </Link>
+                        </div>
+                        <div className="mt-3 space-y-2.5">
                             {Object.keys(catalog.lead_stages).map((stage) => {
                                 const row = pipeline.find(
                                     (item) => item.stage === stage,
                                 );
+                                const color = statusColor(stage);
+                                const pct = Math.round(
+                                    ((row?.value ?? 0) / maxStageVal) * 100,
+                                );
                                 return (
-                                    <div
+                                    <Link
                                         key={stage}
-                                        className="flex items-center justify-between text-sm"
+                                        href={`/leads?stage=${stage}`}
+                                        className="block rounded-lg p-1.5 transition hover:bg-[#f7fbfd]"
                                     >
-                                        <StatusPill
-                                            value={stage}
-                                            label={labelOf(
-                                                catalog.lead_stages,
-                                                stage,
-                                            )}
-                                        />
-                                        <span className="font-mono text-xs tabular-nums">
-                                            {inr(row?.value ?? 0)}
-                                        </span>
-                                    </div>
+                                        <div className="flex items-center justify-between text-sm">
+                                            <StatusPill
+                                                value={stage}
+                                                solid
+                                                label={`${labelOf(catalog.lead_stages, stage)} (${row?.total ?? 0})`}
+                                            />
+                                            <span className="font-mono text-xs font-semibold tabular-nums">
+                                                {inr(row?.value ?? 0)}
+                                            </span>
+                                        </div>
+                                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                                            <div
+                                                className="h-full rounded-full"
+                                                style={{
+                                                    width: `${pct}%`,
+                                                    background: color.hex,
+                                                }}
+                                            />
+                                        </div>
+                                    </Link>
                                 );
                             })}
                         </div>
                     </Panel>
                     <Panel className="p-4">
-                        <p className="text-sm font-medium">Laboratory load</p>
+                        <p className="text-sm font-semibold">Laboratory load</p>
                         <div className="mt-3 space-y-3">
                             {labs.map((lab) => (
                                 <div key={lab.id}>
                                     <div className="mb-1 flex justify-between text-xs">
                                         <span>{lab.name}</span>
-                                        <span className="font-mono">
+                                        <span className="font-mono font-semibold">
                                             {lab.open_tests_count}
                                         </span>
                                     </div>
-                                    <div className="h-1.5 rounded-full bg-muted">
+                                    <div className="h-2 rounded-full bg-muted">
                                         <div
-                                            className="h-1.5 rounded-full bg-[#225175]"
+                                            className="h-2 rounded-full bg-[#a25ddc]"
                                             style={{
                                                 width: `${(lab.open_tests_count / maxLab) * 100}%`,
                                             }}
@@ -392,7 +529,7 @@ export default function Dashboard({
                         </div>
                     </Panel>
                     <Panel className="p-4">
-                        <p className="text-sm font-medium">
+                        <p className="text-sm font-semibold">
                             Reminders and the log
                         </p>
                         <div className="mt-3 space-y-3">
@@ -400,9 +537,11 @@ export default function Dashboard({
                                 <Link
                                     key={reminder.id}
                                     href={reminder.href ?? '/dashboard'}
-                                    className="block"
+                                    className="block rounded-md border-l-2 border-[#ef6a24] pl-2.5"
                                 >
-                                    <p className="text-sm">{reminder.title}</p>
+                                    <p className="text-sm font-medium">
+                                        {reminder.title}
+                                    </p>
                                     <p className="text-xs text-muted-foreground">
                                         {formatDate(reminder.due_on)}
                                     </p>
@@ -413,7 +552,7 @@ export default function Dashboard({
                                     key={item.id}
                                     className="text-xs text-muted-foreground"
                                 >
-                                    <span className="text-foreground">
+                                    <span className="font-medium text-foreground">
                                         {item.user?.name ?? 'Desk'}
                                     </span>{' '}
                                     · {item.body}

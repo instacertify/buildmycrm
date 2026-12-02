@@ -4,8 +4,9 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { StatusCell } from '@/components/meridian/board-ui';
 import { DataTable } from '@/components/meridian/data-table';
-import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import { Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -14,7 +15,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
+import { controlClass, formatDate, inr, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Offer = {
@@ -69,7 +70,13 @@ export default function TestingIndex({
 }) {
     const { catalog, auth } = usePage().props;
     const can = useCan('testing');
-    const [open, setOpen] = useState(false);
+    const params =
+        typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search)
+            : new URLSearchParams();
+    const initialCustomer = Number(params.get('customer') || 0);
+    const initialProject = params.get('project') ?? '';
+    const [open, setOpen] = useState(params.get('new') === '1');
     const [status, setStatus] = useState('all');
     const form = useForm<
         z.input<typeof schema>,
@@ -78,8 +85,8 @@ export default function TestingIndex({
     >({
         resolver: zodResolver(schema),
         defaultValues: {
-            customer_id: customers[0]?.id ?? 0,
-            project_id: '',
+            customer_id: initialCustomer || customers[0]?.id || 0,
+            project_id: initialProject,
             standard_id: offers[0]?.standard_id ?? 0,
             lab_id: 0,
             quoted_price: 0,
@@ -134,39 +141,27 @@ export default function TestingIndex({
             {
                 accessorKey: 'status',
                 header: 'Status',
-                cell: ({ row }) =>
-                    can.write ? (
-                        <select
-                            className={controlClass}
-                            value={row.original.status}
-                            onChange={(event) =>
-                                router.patch(`/testing/${row.original.id}`, {
-                                    status: event.target.value,
+                cell: ({ row }) => (
+                    <StatusCell
+                        value={row.original.status}
+                        options={catalog.test_statuses}
+                        disabled={!can.write}
+                        onChange={(nextStatus) =>
+                            router.patch(
+                                `/testing/${row.original.id}`,
+                                {
+                                    status: nextStatus,
                                     sample_condition:
                                         row.original.sample_condition,
                                     sample_code: row.original.sample_code,
                                     due_on: row.original.due_on,
                                     owner_id: row.original.owner_id,
-                                })
-                            }
-                        >
-                            {Object.entries(catalog.test_statuses).map(
-                                ([key, label]) => (
-                                    <option key={key} value={key}>
-                                        {label}
-                                    </option>
-                                ),
-                            )}
-                        </select>
-                    ) : (
-                        <StatusPill
-                            value={row.original.status}
-                            label={labelOf(
-                                catalog.test_statuses,
-                                row.original.status,
-                            )}
-                        />
-                    ),
+                                },
+                                { preserveScroll: true },
+                            )
+                        }
+                    />
+                ),
             },
             { accessorKey: 'sample_code', header: 'Sample' },
             {

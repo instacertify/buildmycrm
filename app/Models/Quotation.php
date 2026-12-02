@@ -12,12 +12,18 @@ use Illuminate\Support\Carbon;
  * @property string $number
  * @property int $customer_id
  * @property int|null $project_id
+ * @property int|null $quotation_template_id
+ * @property int|null $lead_id
  * @property int|null $work_category_id
  * @property int|null $owner_id
  * @property string $status
  * @property Carbon $issue_date
  * @property Carbon $valid_until
  * @property string $subject
+ * @property string|null $service_name
+ * @property string|null $certification_type
+ * @property string|null $timeline
+ * @property array<string, string>|null $sections
  * @property string|null $notes
  * @property string|null $terms
  * @property string $subtotal
@@ -43,8 +49,8 @@ use Illuminate\Support\Carbon;
 class Quotation extends Model
 {
     protected $fillable = [
-        'number', 'customer_id', 'project_id', 'work_category_id', 'owner_id', 'status', 'issue_date', 'valid_until',
-        'subject', 'notes', 'terms', 'subtotal', 'tax_rate', 'tax_amount', 'total',
+        'number', 'customer_id', 'project_id', 'quotation_template_id', 'lead_id', 'work_category_id', 'owner_id', 'status', 'issue_date', 'valid_until',
+        'subject', 'service_name', 'certification_type', 'timeline', 'sections', 'notes', 'terms', 'subtotal', 'tax_rate', 'tax_amount', 'total',
         'place_of_supply', 'gst_code', 'supply_kind',
         'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',
         'share_token', 'shared_at', 'decided_at', 'decision_note',
@@ -75,9 +81,26 @@ class Quotation extends Model
             'sgst_amount' => 'decimal:2',
             'igst_amount' => 'decimal:2',
             'total' => 'decimal:2',
+            'sections' => 'array',
             'shared_at' => 'datetime',
             'decided_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<QuotationTemplate, $this>
+     */
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(QuotationTemplate::class, 'quotation_template_id');
+    }
+
+    /**
+     * @return BelongsTo<Lead, $this>
+     */
+    public function lead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class);
     }
 
     /**

@@ -15,6 +15,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\QuotationShareController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\SampleController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TestOrderController;
 use App\Http\Controllers\WorkCategoryController;
@@ -31,6 +32,7 @@ Route::middleware('throttle:30,1')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('search', [SearchController::class, 'index'])->name('search');
     Route::post('reminders/dispatch', [ReminderController::class, 'store'])->name('reminders.dispatch');
 
     Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
@@ -39,6 +41,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('leads/{lead}', [LeadController::class, 'update'])->name('leads.update');
     Route::post('leads/{lead}/notes', [LeadController::class, 'noteStore'])->name('leads.notes');
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+    Route::post('leads/{lead}/quote', [LeadController::class, 'quote'])->name('leads.quote');
 
     Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
@@ -94,6 +97,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('quotations', [FinanceController::class, 'quotations'])->name('quotations.index');
     Route::get('finance', [FinanceController::class, 'index'])->name('finance.index');
     Route::post('finance/quotations/{quotation}/share', [FinanceController::class, 'share'])->name('quotations.share');
+    Route::patch('finance/quotations/{quotation}/status', [FinanceController::class, 'updateStatus'])->name('quotations.status');
+    Route::post('finance/quotations/{quotation}/project', [FinanceController::class, 'projectFromQuote'])->name('quotations.project');
     Route::get('finance/quotations/create', [FinanceController::class, 'createQuote'])->name('quotations.create');
     Route::post('finance/quotations', [FinanceController::class, 'storeQuote'])->name('quotations.store');
     Route::get('finance/quotations/{quotation}', [FinanceController::class, 'editQuote'])->name('quotations.edit');

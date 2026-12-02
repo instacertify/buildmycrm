@@ -1,96 +1,32 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { statusColor } from '@/components/meridian/board-ui';
 import { cn } from '@/lib/utils';
-
-const quiet = 'bg-[#eaf1f6] text-[#5b7086]';
-const navy = 'bg-[#e7f3f8] text-[#225175]';
-const orange = 'bg-[#fff1e8] text-[#c8490f]';
-const green = 'bg-[#e7f6ee] text-[#0b6636]';
-const alert = 'bg-[#fff1e8] text-[#a3470f]';
-
-const tones: Record<string, string> = {
-    new: quiet,
-    qualified: navy,
-    scoping: orange,
-    quoted: navy,
-    won: green,
-    lost: quiet,
-    active: green,
-    onboarding: navy,
-    dormant: quiet,
-    backlog: quiet,
-    planned: navy,
-    review: orange,
-    done: green,
-    delivered: green,
-    cancelled: quiet,
-    todo: quiet,
-    doing: orange,
-    urgent: alert,
-    high: orange,
-    medium: quiet,
-    low: quiet,
-    on_track: green,
-    at_risk: orange,
-    off_track: alert,
-    intake: quiet,
-    sample_due: orange,
-    at_lab: navy,
-    testing: navy,
-    report_draft: orange,
-    issued: green,
-    closed: quiet,
-    draft: quiet,
-    sent: navy,
-    accepted: green,
-    declined: alert,
-    expired: quiet,
-    partial: orange,
-    paid: green,
-    overdue: alert,
-    void: quiet,
-    documents: quiet,
-    application: navy,
-    query: orange,
-    grant: green,
-    surveillance: navy,
-    portal: navy,
-    returns: orange,
-    intact: green,
-    damaged: alert,
-    pending: orange,
-    initiated: navy,
-    sample: orange,
-    report: orange,
-    hold: quiet,
-    awaited: orange,
-    received: navy,
-    in_transit: navy,
-    at_office: quiet,
-    reported: green,
-    discarded: quiet,
-    complete: green,
-    task: quiet,
-    'follow-up': orange,
-    certificate: navy,
-};
 
 export function StatusPill({
     value,
     label,
+    solid = false,
 }: {
     value?: string | null;
     label?: string;
+    solid?: boolean;
 }) {
     const key = value ?? 'pending';
+    const color = statusColor(key);
 
     return (
         <span
             className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium',
-                tones[key] ?? 'bg-muted text-foreground',
+                'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                solid
+                    ? cn(color.bg, color.text)
+                    : cn(color.softBg, color.softText),
             )}
         >
-            <span className="size-1.5 rounded-full bg-current" />
+            <span
+                className="size-1.5 rounded-full"
+                style={{ background: solid ? 'currentColor' : color.hex }}
+            />
             {label ?? key.replaceAll('_', ' ')}
         </span>
     );
@@ -138,13 +74,16 @@ export function Page({
 
 export function Panel({
     className,
+    style,
     children,
 }: {
     className?: string;
+    style?: CSSProperties;
     children: ReactNode;
 }) {
     return (
         <section
+            style={style}
             className={cn(
                 'rounded-xl border bg-card shadow-[0_1px_0_rgba(16,24,40,0.04)]',
                 className,
@@ -181,17 +120,30 @@ export function Metric({
     label,
     value,
     hint,
+    accent,
 }: {
     label: string;
     value: string;
     hint?: string;
+    accent?: string;
 }) {
     return (
-        <Panel className="p-4">
-            <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
-                {label}
-            </p>
-            <p className="mt-2 font-mono text-2xl tracking-tight tabular-nums">
+        <Panel
+            className="p-4 transition hover:border-[#225175]/35"
+            {...(accent ? {} : {})}
+        >
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                    {label}
+                </p>
+                {accent ? (
+                    <span
+                        className="size-2.5 rounded-full"
+                        style={{ background: accent }}
+                    />
+                ) : null}
+            </div>
+            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums">
                 {value}
             </p>
             {hint ? (

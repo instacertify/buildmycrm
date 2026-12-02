@@ -93,4 +93,28 @@ class Project extends Model
     {
         return $this->hasMany(ProjectTimeEntry::class);
     }
+
+    /**
+     * @return HasMany<Quotation, $this>
+     */
+    public function quotations(): HasMany
+    {
+        return $this->hasMany(Quotation::class);
+    }
+
+    /**
+     * @return HasMany<TestOrder, $this>
+     */
+    public function testOrders(): HasMany
+    {
+        return $this->hasMany(TestOrder::class);
+    }
+
+    /**
+     * @return HasMany<Sample, $this>
+     */
+    public function samples(): HasMany
+    {
+        return $this->hasMany(Sample::class);
+    }
 }

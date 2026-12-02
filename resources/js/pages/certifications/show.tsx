@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { StageChevronBar } from '@/components/meridian/board-ui';
 import { Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
@@ -63,6 +64,33 @@ export default function CertificationShow({
                     ) : null
                 }
             >
+                <Panel className="p-3">
+                    <p className="mb-2 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                        Certification stages (click to update)
+                    </p>
+                    <StageChevronBar
+                        stages={stages}
+                        current={certification.stage}
+                        disabled={!can.write}
+                        onSelect={(stage) =>
+                            router.patch(
+                                `/certifications/${certification.id}`,
+                                {
+                                    stage,
+                                    application_no:
+                                        certification.application_no,
+                                    authority: certification.authority,
+                                    filed_on: certification.filed_on,
+                                    granted_on: certification.granted_on,
+                                    expires_on: certification.expires_on,
+                                    fee: Number(certification.fee || 0),
+                                    owner_id: certification.owner_id,
+                                    notes: certification.notes,
+                                },
+                            )
+                        }
+                    />
+                </Panel>
                 <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
                     <div className="space-y-4">
                         <Panel className="p-4">

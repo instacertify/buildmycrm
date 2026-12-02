@@ -93,6 +93,11 @@
     <div style="margin: 16px 0 8px; font-size: 12px;">
         <span class="label">Subject</span><br>
         <strong>{{ $quotation->subject }}</strong>
+        @if ($quotation->certification_type || $quotation->timeline)
+            <div class="muted" style="margin-top: 2px;">
+                {{ collect([$quotation->certification_type, $quotation->timeline ? 'Estimated timeline: '.$quotation->timeline : null])->filter()->implode(' · ') }}
+            </div>
+        @endif
         <div class="muted" style="margin-top: 3px;">
             SAC {{ $firm['sac'] ?? '998346' }} · {{ $firm['sac_description'] ?? 'Technical testing and analysis services' }}
             · Place of supply {{ $quotation->place_of_supply }} ({{ $quotation->gst_code }})
@@ -120,7 +125,12 @@
             @foreach ($quotation->items as $item)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
-                    <td>{{ $item->description }}</td>
+                    <td>
+                        {{ $item->description }}
+                        @if ($item->destination && $item->destination !== 'Payable to Instacertify')
+                            <div class="muted" style="font-size: 8.5px;">{{ $item->destination }}</div>
+                        @endif
+                    </td>
                     <td>{{ $item->standard?->code ?? '—' }}</td>
                     <td>{{ $item->lab?->name ?? '—' }}</td>
                     <td class="right">{{ $item->tat_days ? $item->tat_days.' d' : '—' }}</td>
@@ -164,6 +174,17 @@
             </td>
         </tr>
     </table>
+
+    @if (is_array($quotation->sections) && count($quotation->sections) > 0)
+        @foreach ($quotation->sections as $sectionKey => $sectionBody)
+            @if (is_string($sectionBody) && trim($sectionBody) !== '')
+                <div style="margin-top: 12px;">
+                    <div class="label">{{ str_replace('_', ' ', (string) $sectionKey) }}</div>
+                    <div class="terms" style="white-space: pre-line; margin-top: 3px;">{{ $sectionBody }}</div>
+                </div>
+            @endif
+        @endforeach
+    @endif
 
     <div style="margin-top: 16px;">
         <div class="label">Terms</div>

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\Lead;
+use App\Models\LeadActivity;
 use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\User;
@@ -37,6 +39,7 @@ class QuoteWriter
         $customerId = $data['customer_id'] ?? null;
         $customer = is_numeric($customerId) ? Customer::query()->find((int) $customerId) : null;
         $projectId = $this->nullableInt($data['project_id'] ?? null);
+        $leadId = $this->nullableInt($data['lead_id'] ?? null);
 
         if ($projectId !== null && $customer instanceof Customer) {
             $project = Project::query()->find($projectId);
@@ -50,13 +53,15 @@ class QuoteWriter
 
         $previousCustomerId = $quotation?->customer_id;
         $number = $quotation?->number;
+        $isNew = $quotation === null;
         $gst = IndianGst::columns(
             $math['subtotal'],
             $customer instanceof Customer ? $customer->state : null,
             $customer instanceof Customer ? $customer->gstin : null,
         );
+        $sections = $this->cleanSections($data['sections'] ?? null);
 
-        $saved = DB::transaction(function () use ($quotation, $data, $user, $math, $gst, $projectId): Quotation {
+        $saved = DB::transaction(function () use ($quotation, $data, $user, $math, $gst, $projectId, $leadId, $sections): Quotation {
             $quotation ??= new Quotation([
                 'number' => Sequences::next('Q', Quotation::class, 'number', true),
                 'owner_id' => $user->id,
@@ -65,11 +70,17 @@ class QuoteWriter
             $quotation->fill([
                 'customer_id' => $data['customer_id'],
                 'project_id' => $projectId,
+                'quotation_template_id' => $this->nullableInt($data['quotation_template_id'] ?? null),
+                'lead_id' => $leadId,
                 'work_category_id' => $this->nullableInt($data['work_category_id'] ?? null),
                 'status' => $data['status'],
                 'issue_date' => $data['issue_date'],
                 'valid_until' => $data['valid_until'],
                 'subject' => $data['subject'],
+                'service_name' => $this->nullableString($data['service_name'] ?? null),
+                'certification_type' => $this->nullableString($data['certification_type'] ?? null),
+                'timeline' => $this->nullableString($data['timeline'] ?? null),
+                'sections' => $sections,
                 'notes' => $data['notes'] ?? null,
                 'terms' => ($data['terms'] ?? '') !== '' ? $data['terms'] : Catalog::terms(),
                 'subtotal' => $math['subtotal'],
@@ -90,6 +101,8 @@ class QuoteWriter
                     'lab_id' => $this->nullableInt($item['lab_id'] ?? null),
                     'description' => (string) ($item['description'] ?? 'Service'),
                     'sac' => IndianGst::sac(),
+                    'destination' => $this->nullableString($item['destination'] ?? null) ?? 'Payable to Instacertify',
+                    'category' => $this->nullableString($item['category'] ?? null) ?? 'cost',
                     'qty' => $item['qty'],
                     'unit_price' => $item['unit_price'],
                     'amount' => $item['amount'],
@@ -100,6 +113,23 @@ class QuoteWriter
 
             return $quotation->load(['items.standard', 'items.lab', 'customer', 'owner']);
         });
+
+        if ($isNew && $leadId !== null) {
+            $lead = Lead::query()->find($leadId);
+
+            if ($lead instanceof Lead) {
+                if (in_array($lead->stage, ['new', 'qualified', 'scoping'], true)) {
+                    $lead->update(['stage' => 'quoted']);
+                }
+
+                LeadActivity::query()->create([
+                    'lead_id' => $lead->id,
+                    'user_id' => $user->id,
+                    'type' => 'stage',
+                    'body' => 'Quotation '.$saved->number.' drafted for '.$saved->subject.'.',
+                ]);
+            }
+        }
 
         if (is_int($previousCustomerId) && $previousCustomerId !== $saved->customer_id) {
             $previous = Customer::query()->find($previousCustomerId);
@@ -121,5 +151,42 @@ class QuoteWriter
         }
 
         return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    private function cleanSections(mixed $value): ?array
+    {
+        if (! is_array($value)) {
+            return null;
+        }
+
+        $clean = [];
+
+        foreach ($value as $key => $body) {
+            if (! is_string($key) || ! is_string($body)) {
+                continue;
+            }
+
+            $trimmed = trim($body);
+
+            if ($trimmed !== '') {
+                $clean[$key] = $trimmed;
+            }
+        }
+
+        return $clean === [] ? null : $clean;
     }
 }

@@ -949,4 +949,164 @@ class MeridianOperationsTest extends TestCase
 
         $this->get(route('quotations.public', 'not-a-real-token'))->assertNotFound();
     }
+
+    public function test_global_search_respects_module_permissions_and_finds_records(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $finance = User::factory()->create(['role' => 'finance']);
+
+        $customer = Customer::create([
+            'code' => 'CUS-26-301',
+            'brand_name' => 'ZohoVolt Devices',
+            'legal_name' => 'ZohoVolt Devices Pvt Ltd',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ]);
+
+        Lead::create([
+            'company' => 'ZohoVolt Labs Lead',
+            'contact_name' => 'Ananya',
+            'source' => 'website',
+            'stage' => 'qualified',
+            'owner_id' => $director->id,
+        ]);
+
+        $directorResults = $this->actingAs($director)
+            ->getJson(route('search', ['q' => 'ZohoVolt']))
+            ->assertOk()
+            ->json('results');
+
+        $kinds = collect($directorResults)->pluck('kind')->all();
+        $this->assertContains('Customer', $kinds);
+        $this->assertContains('Lead', $kinds);
+
+        $financeResults = $this->actingAs($finance)
+            ->getJson(route('search', ['q' => 'ZohoVolt']))
+            ->assertOk()
+            ->json('results');
+
+        $financeKinds = collect($financeResults)->pluck('kind')->all();
+        $this->assertContains('Customer', $financeKinds);
+        $this->assertNotContains('Lead', $financeKinds);
+        $this->assertSame($customer->brand_name, $financeResults[0]['title']);
+    }
+
+    public function test_lead_to_quotation_to_project_knitted_workflow_and_inline_status(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+
+        $template = QuotationTemplate::create([
+            'name' => 'BIS CRS Adapter Format',
+            'kind' => 'consulting',
+            'service_name' => 'BIS CRS Registration',
+            'certification_type' => 'BIS CRS',
+            'timeline' => '35-45 Working Days',
+            'validity_days' => 30,
+            'sections' => ['scope' => '<p>End-to-end BIS CRS registration.</p>'],
+            'cost_lines' => [[
+                'title' => 'Consultancy Fee',
+                'amount' => 45000,
+                'destination' => 'Payable to Instacertify',
+            ]],
+            'test_lines' => [[
+                'title' => 'IS 13252 Safety Test',
+                'amount' => 32000,
+            ]],
+            'active' => true,
+        ]);
+
+        $lead = Lead::create([
+            'company' => 'Apex Power India',
+            'contact_name' => 'Ritesh Sharma',
+            'email' => 'ritesh@apexpower.test',
+            'phone' => '+91 98100 11111',
+            'source' => 'website',
+            'stage' => 'qualified',
+            'owner_id' => $director->id,
+        ]);
+
+        $response = $this->actingAs($director)->post(route('leads.quote', $lead));
+        $lead->refresh();
+        $this->assertNotNull($lead->customer_id);
+        $this->assertSame('quoted', $lead->stage);
+        $response->assertRedirect(route('quotations.create', [
+            'customer' => $lead->customer_id,
+            'lead' => $lead->id,
+        ]));
+
+        $this->actingAs($director)
+            ->get(route('quotations.create', ['customer' => $lead->customer_id, 'lead' => $lead->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('finance/quote')
+                ->where('defaults.customer_id', $lead->customer_id)
+                ->where('defaults.lead_id', $lead->id)
+                ->where('templates.0.service_name', 'BIS CRS Registration'));
+
+        $this->actingAs($director)->post(route('quotations.store'), [
+            'customer_id' => $lead->customer_id,
+            'lead_id' => $lead->id,
+            'quotation_template_id' => $template->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-02',
+            'valid_until' => '2027-01-01',
+            'subject' => 'BIS CRS Registration for Power Adapter',
+            'service_name' => 'BIS CRS Registration',
+            'certification_type' => 'BIS CRS',
+            'timeline' => '35-45 Working Days',
+            'sections' => [
+                'scope' => 'End-to-end BIS CRS registration.',
+            ],
+            'items' => [
+                [
+                    'description' => 'Consultancy Fee',
+                    'destination' => 'Payable to Instacertify',
+                    'category' => 'cost',
+                    'qty' => 1,
+                    'unit_price' => 45000,
+                    'tat_days' => 15,
+                ],
+                [
+                    'description' => 'IS 13252 Safety Test',
+                    'destination' => 'Payable to Laboratory',
+                    'category' => 'test',
+                    'qty' => 1,
+                    'unit_price' => 32000,
+                    'tat_days' => 20,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->where('lead_id', $lead->id)->firstOrFail();
+        $this->assertSame($template->id, $quotation->quotation_template_id);
+        $this->assertSame('BIS CRS', $quotation->certification_type);
+        $this->assertSame('35-45 Working Days', $quotation->timeline);
+        $this->assertCount(1, $quotation->sections ?? []);
+        $this->assertSame('Payable to Laboratory', $quotation->items()->where('category', 'test')->value('destination'));
+
+        $this->actingAs($director)
+            ->patch(route('quotations.status', $quotation), ['status' => 'sent'])
+            ->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('sent', $quotation->status);
+
+        $this->actingAs($director)
+            ->post(route('quotations.project', $quotation))
+            ->assertRedirect();
+        $quotation->refresh();
+        $this->assertNotNull($quotation->project_id);
+        $project = Project::query()->findOrFail($quotation->project_id);
+        $this->assertSame($lead->customer_id, $project->customer_id);
+        $this->assertSame(2, $project->tasks()->count());
+
+        $this->actingAs($director)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'accepted',
+        ])->assertRedirect();
+
+        $this->actingAs($director)
+            ->patch(route('quotations.status', $quotation), ['status' => 'draft'])
+            ->assertSessionHasErrors('status');
+    }
 }

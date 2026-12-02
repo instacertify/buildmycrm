@@ -3,7 +3,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import { statusColor } from '@/components/meridian/board-ui';
+import { Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -48,8 +49,13 @@ export default function CertificationsIndex({
 }) {
     const { catalog, auth } = usePage().props;
     const can = useCan('certifications');
+    const params =
+        typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search)
+            : new URLSearchParams();
+    const initialCustomer = Number(params.get('customer') || 0);
     const [scheme, setScheme] = useState('BIS');
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(params.get('new') === '1');
     const stages = catalog.cert_schemes[scheme]?.stages ?? {};
     const form = useForm<
         z.input<typeof schema>,
@@ -58,7 +64,7 @@ export default function CertificationsIndex({
     >({
         resolver: zodResolver(schema),
         defaultValues: {
-            customer_id: customers[0]?.id ?? 0,
+            customer_id: initialCustomer || customers[0]?.id || 0,
             scheme: 'BIS',
             subtype: 'CRS',
             product: '',
@@ -101,23 +107,40 @@ export default function CertificationsIndex({
                     ))}
                 </div>
                 <div className="flex gap-3 overflow-x-auto pb-2">
-                    {Object.entries(stages).map(([stage, label]) => (
-                        <div key={stage} className="w-72 shrink-0">
-                            <div className="mb-2">
-                                <StatusPill value={stage} label={label} />
-                            </div>
-                            <div className="space-y-2">
-                                {certifications
-                                    .filter(
-                                        (file) =>
-                                            file.scheme === scheme &&
-                                            file.stage === stage,
-                                    )
-                                    .map((file) => (
-                                        <Panel key={file.id} className="p-3">
+                    {Object.entries(stages).map(([stage, label]) => {
+                        const tone = statusColor(stage);
+                        const files = certifications.filter(
+                            (file) =>
+                                file.scheme === scheme && file.stage === stage,
+                        );
+                        return (
+                            <div
+                                key={stage}
+                                className="flex w-76 shrink-0 flex-col rounded-xl border bg-white/70"
+                            >
+                                <div
+                                    className={`flex items-center justify-between rounded-t-xl px-3 py-2.5 ${tone.bg} ${tone.text}`}
+                                >
+                                    <span className="text-xs font-bold tracking-wide uppercase">
+                                        {label}
+                                    </span>
+                                    <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] font-semibold">
+                                        {files.length}
+                                    </span>
+                                </div>
+                                <div className="space-y-2 p-2.5">
+                                    {files.map((file) => (
+                                        <Panel
+                                            key={file.id}
+                                            className="p-3"
+                                            style={{
+                                                borderLeftWidth: '3px',
+                                                borderLeftColor: tone.hex,
+                                            }}
+                                        >
                                             <Link
                                                 href={`/certifications/${file.id}`}
-                                                className="font-medium"
+                                                className="font-medium hover:text-[#225175]"
                                             >
                                                 {file.product}
                                             </Link>
@@ -132,9 +155,10 @@ export default function CertificationsIndex({
                                             </p>
                                         </Panel>
                                     ))}
+                                </div>
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </Page>
             <Dialog open={open} onOpenChange={setOpen}>

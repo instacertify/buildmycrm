@@ -45,11 +45,61 @@ class LeadController extends Controller
     public function show(Lead $lead): Response
     {
         $this->authorizeModule('leads');
-        $lead->load(['owner:id,name,title', 'customer:id,brand_name,code', 'activities.user:id,name']);
+        $lead->load([
+            'owner:id,name,title',
+            'customer:id,brand_name,code,status',
+            'customer.projects:id,customer_id,code,name,status,priority',
+            'customer.quotations:id,customer_id,number,subject,status,total,issue_date,project_id',
+            'quotations:id,lead_id,customer_id,number,subject,status,total,issue_date,project_id',
+            'activities.user:id,name',
+        ]);
 
         return Inertia::render('leads/show', [
             'lead' => $lead,
             'people' => $this->people(),
+        ]);
+    }
+
+    public function quote(Lead $lead): RedirectResponse
+    {
+        $user = $this->authorizeModule('leads', true);
+        $this->authorizeModule('finance', true);
+
+        $customer = $lead->customer;
+
+        if (! $customer instanceof Customer) {
+            $customer = Customer::query()->create([
+                'code' => Sequences::next('CUS', Customer::class, 'code'),
+                'legal_name' => $lead->company,
+                'brand_name' => $lead->company,
+                'city' => $lead->city,
+                'status' => 'onboarding',
+                'owner_id' => $lead->owner_id ?? $user->id,
+                'since' => today(),
+                'notes' => $lead->product_interest,
+            ]);
+
+            CustomerContact::query()->create([
+                'customer_id' => $customer->id,
+                'name' => $lead->contact_name,
+                'email' => $lead->email,
+                'phone' => $lead->phone,
+                'role' => 'Primary contact',
+                'is_primary' => true,
+            ]);
+
+            DriveLibrary::seedFolders($customer, $user->id);
+            $lead->update([
+                'customer_id' => $customer->id,
+                'stage' => in_array($lead->stage, ['new', 'qualified', 'scoping'], true) ? 'quoted' : $lead->stage,
+            ]);
+            $this->note($lead, $user, 'stage', 'Customer '.$customer->code.' opened for quotation.');
+            ActivityLogger::log($customer->id, 'customer', 'Customer opened from lead '.$lead->company.' to prepare a quotation.', $customer);
+        }
+
+        return redirect()->route('quotations.create', [
+            'customer' => $customer->id,
+            'lead' => $lead->id,
         ]);
     }
 

@@ -9,6 +9,10 @@ type PublicQuote = {
     issue_date: string;
     valid_until: string;
     subject: string;
+    service_name?: string | null;
+    certification_type?: string | null;
+    timeline?: string | null;
+    sections?: Record<string, string> | null;
     notes: string | null;
     terms: string | null;
     decision_note: string | null;
@@ -24,6 +28,8 @@ type PublicQuote = {
     } | null;
     lines: {
         description: string;
+        destination?: string | null;
+        category?: string | null;
         standard: string | null;
         lab: string | null;
         qty: number;
@@ -73,20 +79,23 @@ export default function PublicQuotation({
                         issueDate={quotation.issue_date}
                         validUntil={quotation.valid_until}
                         subject={quotation.subject}
+                        certificationType={quotation.certification_type}
+                        timeline={quotation.timeline}
+                        sections={quotation.sections}
                         notes={quotation.notes ?? ''}
                         terms={quotation.terms ?? ''}
                         customer={quotation.customer}
                         preparedBy={quotation.prepared_by ?? undefined}
                         lines={quotation.lines}
                     />
-                    <section className="no-print mt-4 rounded-lg bg-white p-4 shadow-sm">
+                    <section className="no-print mt-4 rounded-xl border bg-white p-5 shadow-sm">
                         {quotation.status === 'accepted' ? (
-                            <p className="text-sm font-medium text-[#225175]">
+                            <p className="inline-flex items-center gap-2 rounded-md bg-[#e3f9ef] px-3 py-2 text-sm font-semibold text-[#007a47]">
                                 You accepted this quotation.
                             </p>
                         ) : null}
                         {quotation.status === 'declined' ? (
-                            <p className="text-sm font-medium text-[#225175]">
+                            <p className="inline-flex items-center gap-2 rounded-md bg-[#fdecef] px-3 py-2 text-sm font-semibold text-[#b52239]">
                                 You disapproved this quotation.
                                 {quotation.decision_note
                                     ? ` ${quotation.decision_note}`
@@ -95,7 +104,7 @@ export default function PublicQuotation({
                         ) : null}
                         {open ? (
                             <div className="space-y-3">
-                                <p className="text-sm">
+                                <p className="text-sm font-medium">
                                     Accept this quotation, or disapprove it. You
                                     can add a short note.
                                 </p>
@@ -110,6 +119,7 @@ export default function PublicQuotation({
                                 <div className="flex flex-wrap gap-2">
                                     <Button
                                         type="button"
+                                        className="bg-[#00c875] text-white hover:bg-[#00ad65]"
                                         onClick={() => decide('accepted')}
                                     >
                                         Accept
@@ -117,6 +127,7 @@ export default function PublicQuotation({
                                     <Button
                                         type="button"
                                         variant="outline"
+                                        className="border-[#e2445c]/50 text-[#b52239] hover:bg-[#fdecef]"
                                         onClick={() => decide('declined')}
                                     >
                                         Disapprove

@@ -77,6 +77,10 @@ class ProjectController extends Controller
             'owner:id,name,title',
             'tasks.assignee:id,name',
             'workCategory:id,name',
+            'quotations:id,project_id,number,subject,status,total,issue_date',
+            'testOrders.standard:id,code',
+            'testOrders.lab:id,name',
+            'samples:id,project_id,code,description,status',
         ]);
         $entries = $project->timeEntries()->with('user:id,name')->orderByDesc('worked_on')->orderByDesc('id')->get();
         $hours = round((float) $entries->sum('hours'), 2);

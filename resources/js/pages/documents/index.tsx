@@ -62,8 +62,12 @@ export default function DocumentsIndex({
 }) {
     const { catalog } = usePage().props;
     const can = useCan('customers');
+    const initialCustomer =
+        typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('customer')
+            : null;
     const [customerId, setCustomerId] = useState(
-        String(customers[0]?.id ?? ''),
+        initialCustomer || String(customers[0]?.id ?? ''),
     );
     const [scheme, setScheme] = useState('BIS');
     const [subtype, setSubtype] = useState('CRS');

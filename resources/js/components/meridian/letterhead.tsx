@@ -9,6 +9,8 @@ import {
 
 export type LetterLine = {
     description: string;
+    destination?: string | null;
+    category?: string | null;
     standard?: string | null;
     lab?: string | null;
     tat_days?: number;
@@ -16,13 +18,35 @@ export type LetterLine = {
     unit_price: number;
 };
 
+const sectionOrder = [
+    'about_service',
+    'scope_of_work',
+    'process_steps',
+    'documents_required',
+    'deliverables',
+    'sample_required',
+    'validity_text',
+    'payment_terms',
+    'commercials_notes',
+    'cancellation_policy',
+    'confidentiality',
+    'force_majeure',
+];
+
+function sectionHeading(key: string): string {
+    return key.replaceAll('_', ' ');
+}
+
 export function Letterhead({
     number = 'Draft',
     issueDate,
     validUntil,
     subject,
+    certificationType,
+    timeline,
     notes,
     terms,
+    sections,
     customer,
     lines,
     preparedBy,
@@ -31,8 +55,11 @@ export function Letterhead({
     issueDate?: string;
     validUntil?: string;
     subject: string;
+    certificationType?: string | null;
+    timeline?: string | null;
     notes?: string;
     terms?: string;
+    sections?: Record<string, string> | null;
     customer?: {
         legal_name: string;
         brand_name?: string;
@@ -63,9 +90,16 @@ export function Letterhead({
     const place = [customer?.city, customer?.state, customer?.pin]
         .filter(Boolean)
         .join(', ');
+    const sectionEntries = Object.entries(sections ?? {})
+        .filter(([, body]) => typeof body === 'string' && body.trim() !== '')
+        .sort(([a], [b]) => {
+            const ia = sectionOrder.indexOf(a);
+            const ib = sectionOrder.indexOf(b);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
 
     return (
-        <article className="bg-white text-[12px] text-[#0d2538] shadow-[0_18px_50px_rgba(13,37,56,0.08)]">
+        <article className="overflow-hidden rounded-lg bg-white text-[12px] text-[#0d2538] shadow-[0_18px_50px_rgba(13,37,56,0.08)]">
             <div className="h-1.5 bg-[#225175]" />
             <div className="h-1 bg-[#ef6a24]" />
             <div className="space-y-5 p-7">
@@ -171,6 +205,16 @@ export function Letterhead({
                     <p className="font-semibold">
                         {subject || 'Testing and certification services'}
                     </p>
+                    {certificationType || timeline ? (
+                        <p className="mt-0.5 text-[11px] font-medium text-[#225175]">
+                            {[
+                                certificationType,
+                                timeline ? `Timeline: ${timeline}` : null,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </p>
+                    ) : null}
                     <p className="text-[11px] text-[#5c6775]">
                         SAC {firm.sac || '998346'} ·{' '}
                         {firm.sac_description ||
@@ -203,7 +247,14 @@ export function Letterhead({
                                 >
                                     <td className="py-2 pr-2">{index + 1}</td>
                                     <td className="py-2 pr-2">
-                                        {line.description}
+                                        <span>{line.description}</span>
+                                        {line.destination &&
+                                        line.destination !==
+                                            'Payable to Instacertify' ? (
+                                            <span className="block text-[10px] text-[#5c6775]">
+                                                {line.destination}
+                                            </span>
+                                        ) : null}
                                     </td>
                                     <td className="py-2 pr-2">
                                         {line.standard || '—'}
@@ -227,48 +278,67 @@ export function Letterhead({
                         <p className="text-[10px] tracking-[0.14em] text-[#7b8694] uppercase">
                             Amount in words
                         </p>
-                        <p className="mt-1">{rupeesInWords(gst.total)}</p>
+                        <p className="mt-1 text-[11px]">
+                            {rupeesInWords(totals.total)}
+                        </p>
                     </div>
-                    <div className="space-y-1 text-right">
-                        <p className="flex justify-between text-[#5c6775]">
-                            <span>Subtotal</span>
-                            <span className="font-mono">
+                    <dl className="space-y-1 text-[11px]">
+                        <div className="flex justify-between">
+                            <dt className="text-[#5c6775]">Subtotal</dt>
+                            <dd className="font-mono">
                                 {inr(totals.subtotal)}
-                            </span>
-                        </p>
-                        {gst.supply === 'intra' ? (
-                            <>
-                                <p className="flex justify-between text-[#5c6775]">
-                                    <span>CGST {gst.cgstRate}%</span>
-                                    <span className="font-mono">
-                                        {inr(gst.cgst)}
-                                    </span>
-                                </p>
-                                <p className="flex justify-between text-[#5c6775]">
-                                    <span>
-                                        {gst.stateTax} {gst.sgstRate}%
-                                    </span>
-                                    <span className="font-mono">
-                                        {inr(gst.sgst)}
-                                    </span>
-                                </p>
-                            </>
+                            </dd>
+                        </div>
+                        {gst.supply === 'inter' ? (
+                            <div className="flex justify-between">
+                                <dt className="text-[#5c6775]">
+                                    IGST {gst.igstRate}%
+                                </dt>
+                                <dd className="font-mono">{inr(gst.igst)}</dd>
+                            </div>
                         ) : (
-                            <p className="flex justify-between text-[#5c6775]">
-                                <span>IGST {gst.igstRate}%</span>
-                                <span className="font-mono">
-                                    {inr(gst.igst)}
-                                </span>
-                            </p>
+                            <>
+                                <div className="flex justify-between">
+                                    <dt className="text-[#5c6775]">
+                                        CGST {gst.cgstRate}%
+                                    </dt>
+                                    <dd className="font-mono">
+                                        {inr(gst.cgst)}
+                                    </dd>
+                                </div>
+                                <div className="flex justify-between">
+                                    <dt className="text-[#5c6775]">
+                                        {gst.stateTax} {gst.sgstRate}%
+                                    </dt>
+                                    <dd className="font-mono">
+                                        {inr(gst.sgst)}
+                                    </dd>
+                                </div>
+                            </>
                         )}
-                        <p className="flex justify-between text-base font-semibold text-[#225175]">
-                            <span>Total</span>
-                            <span className="font-mono">{inr(gst.total)}</span>
-                        </p>
-                    </div>
+                        <div className="flex justify-between border-t border-[#e4e7ec] pt-1 text-sm font-semibold text-[#225175]">
+                            <dt>Total</dt>
+                            <dd className="font-mono">{inr(totals.total)}</dd>
+                        </div>
+                    </dl>
                 </div>
 
-                <div>
+                {sectionEntries.length > 0 ? (
+                    <div className="space-y-3 border-t border-[#e4e7ec] pt-3">
+                        {sectionEntries.map(([key, body]) => (
+                            <div key={key}>
+                                <p className="text-[10px] font-semibold tracking-[0.14em] text-[#225175] uppercase">
+                                    {sectionHeading(key)}
+                                </p>
+                                <p className="mt-1 text-[10.5px] leading-4 whitespace-pre-line text-[#3d4754]">
+                                    {body}
+                                </p>
+                            </div>
+                        ))}
+                    </div>
+                ) : null}
+
+                <div className="border-t border-[#e4e7ec] pt-3">
                     <p className="text-[10px] tracking-[0.14em] text-[#7b8694] uppercase">
                         Terms
                     </p>
@@ -277,24 +347,26 @@ export function Letterhead({
                     </p>
                 </div>
 
-                <div className="flex items-end justify-between border-t border-[#e4e7ec] pt-3 text-[10px] text-[#7b8694]">
-                    <p>
+                <div className="flex items-end justify-between border-t border-[#e4e7ec] pt-4 text-[10px] text-[#5c6775]">
+                    <div>
                         {firm.bank.account ? (
                             <>
-                                {firm.bank.name}
-                                <br />
-                                A/c {firm.bank.account} · IFSC {firm.bank.ifsc}
+                                <p>Remit to {firm.bank.name}</p>
+                                <p>
+                                    A/c {firm.bank.account} · IFSC{' '}
+                                    {firm.bank.ifsc}
+                                </p>
                             </>
                         ) : (
-                            firm.website
+                            <p>{firm.website}</p>
                         )}
-                    </p>
-                    <p className="text-right text-[#1c2430]">
-                        <span className="block font-semibold">
+                    </div>
+                    <div className="text-right">
+                        <p className="font-semibold text-[#0d2538]">
                             {firm.signatory}
-                        </span>
-                        {firm.signatory_title}
-                    </p>
+                        </p>
+                        <p>{firm.signatory_title}</p>
+                    </div>
                 </div>
             </div>
         </article>

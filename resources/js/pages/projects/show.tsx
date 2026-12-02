@@ -1,8 +1,15 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { FilePlus2, FlaskConical, Package } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import {
+    ProgressBar,
+    StageChevronBar,
+    StatusBattery,
+    StatusCell,
+} from '@/components/meridian/board-ui';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -44,6 +51,27 @@ type Project = {
     owner?: { name: string } | null;
     tasks: Task[];
     work_category?: { id: number; name: string } | null;
+    quotations?: {
+        id: number;
+        number: string;
+        subject: string;
+        status: string;
+        total: string;
+        issue_date: string | null;
+    }[];
+    test_orders?: {
+        id: number;
+        code: string;
+        status: string;
+        standard?: { code: string } | null;
+        lab?: { name: string } | null;
+    }[];
+    samples?: {
+        id: number;
+        code: string;
+        description: string;
+        status: string;
+    }[];
 };
 type WorkCategory = { id: number; name: string };
 type TimeEntry = {
@@ -67,6 +95,19 @@ const schema = z.object({
     due_date: z.string().optional(),
 });
 
+const stageTrack: Record<string, string> = {
+    initiated: 'Initiated',
+    documents: 'Documents',
+    planned: 'Planned',
+    active: 'In progress',
+    sample: 'Sample',
+    testing: 'Testing',
+    review: 'Review',
+    report: 'Report',
+    done: 'Completed',
+    delivered: 'Delivered',
+};
+
 export default function ProjectShow({
     project,
     people,
@@ -82,6 +123,8 @@ export default function ProjectShow({
 }) {
     const { catalog } = usePage().props;
     const can = useCan('projects');
+    const canFinance = useCan('finance');
+    const canTesting = useCan('testing');
     const [hours, setHours] = useState('');
     const [note, setNote] = useState('');
     const form = useForm({
@@ -93,17 +136,13 @@ export default function ProjectShow({
             due_date: '',
         },
     });
-    const cycle: Record<string, string> = {
-        todo: 'doing',
-        doing: 'done',
-        done: 'todo',
-    };
     const [renewalOpen, setRenewalOpen] = useState(false);
     const [months, setMonths] = useState(project.renewal_months || 12);
     const [renewalOn, setRenewalOn] = useState(project.renewal_on ?? '');
     const [renewalUntil, setRenewalUntil] = useState(
         project.renewal_until ?? '',
     );
+
     const save = (values: Record<string, unknown>) =>
         router.patch(`/projects/${project.id}`, {
             status: project.status,
@@ -114,6 +153,7 @@ export default function ProjectShow({
             summary: project.summary,
             ...values,
         });
+
     const askRenewal = () => {
         const due = new Date();
         due.setMonth(due.getMonth() + (project.renewal_months || 12));
@@ -123,125 +163,331 @@ export default function ProjectShow({
         setRenewalOpen(true);
     };
 
+    const handleStatusChange = (nextStatus: string) => {
+        if (nextStatus === 'delivered') {
+            askRenewal();
+            return;
+        }
+        save({ status: nextStatus, requires_renewal: false });
+    };
+
+    const doneTasks = project.tasks.filter(
+        (task) => task.status === 'done',
+    ).length;
+
     return (
         <>
             <Head title={project.code} />
             <Page
-                eyebrow={project.code}
+                eyebrow={`Project 360 · ${project.code}`}
                 title={project.name}
                 description={project.summary ?? ''}
                 actions={
-                    project.customer ? (
-                        <Button asChild variant="outline">
-                            <Link href={`/customers/${project.customer.id}`}>
-                                {project.customer.brand_name}
-                            </Link>
-                        </Button>
-                    ) : null
+                    <>
+                        {project.customer ? (
+                            <Button asChild variant="outline" size="sm">
+                                <Link
+                                    href={`/customers/${project.customer.id}`}
+                                >
+                                    {project.customer.brand_name}
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {project.customer && canFinance.write ? (
+                            <Button asChild size="sm" className="gap-1.5">
+                                <Link
+                                    href={`/finance/quotations/create?customer=${project.customer.id}&project=${project.id}`}
+                                >
+                                    <FilePlus2 className="size-4" />
+                                    New quotation
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {project.customer && canTesting.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link
+                                    href={`/testing?new=1&customer=${project.customer.id}&project=${project.id}`}
+                                >
+                                    <FlaskConical className="size-4" />
+                                    Book test
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {project.customer && canTesting.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link
+                                    href={`/samples?customer=${project.customer.id}&project=${project.id}`}
+                                >
+                                    <Package className="size-4" />
+                                    Log sample
+                                </Link>
+                            </Button>
+                        ) : null}
+                    </>
                 }
             >
-                <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-                    <Panel>
-                        {project.tasks.map((task) => (
-                            <div
-                                key={task.id}
-                                className="flex items-center gap-3 border-b px-4 py-3 text-sm last:border-b-0"
-                            >
-                                <button
-                                    type="button"
-                                    className="text-xs"
-                                    disabled={!can.write}
-                                    onClick={() =>
-                                        router.patch(`/tasks/${task.id}`, {
-                                            status:
-                                                cycle[task.status] ?? 'todo',
-                                        })
-                                    }
-                                >
-                                    <StatusPill
-                                        value={task.status}
-                                        label={labelOf(
-                                            catalog.task_statuses,
-                                            task.status,
-                                        )}
-                                    />
-                                </button>
-                                <div className="flex-1">
-                                    <p
-                                        className={
-                                            task.status === 'done'
-                                                ? 'text-muted-foreground line-through'
-                                                : 'font-medium'
-                                        }
-                                    >
-                                        {task.title}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {task.assignee?.name ?? 'Unassigned'} ·{' '}
-                                        {formatDate(task.due_date)}
-                                    </p>
+                <Panel className="p-3">
+                    <p className="mb-2 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                        Delivery stages (click any stage to update)
+                    </p>
+                    <StageChevronBar
+                        stages={stageTrack}
+                        current={project.status}
+                        disabled={!can.write}
+                        onSelect={handleStatusChange}
+                    />
+                </Panel>
+
+                <div className="grid gap-4 lg:grid-cols-[1fr_310px]">
+                    <div className="space-y-4">
+                        <Panel className="overflow-hidden">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-[#f7fbfd] px-4 py-3">
+                                <div className="flex items-center gap-3">
+                                    <h2 className="text-sm font-semibold">
+                                        Tasks ({doneTasks}/
+                                        {project.tasks.length})
+                                    </h2>
+                                    <div className="w-32">
+                                        <ProgressBar
+                                            done={doneTasks}
+                                            total={project.tasks.length}
+                                        />
+                                    </div>
                                 </div>
-                                <StatusPill
-                                    value={task.priority}
-                                    label={labelOf(
-                                        catalog.priorities,
-                                        task.priority,
-                                    )}
-                                />
+                                <div className="w-32">
+                                    <StatusBattery
+                                        values={project.tasks.map(
+                                            (t) => t.status,
+                                        )}
+                                        labels={catalog.task_statuses}
+                                    />
+                                </div>
                             </div>
-                        ))}
-                        {can.write ? (
-                            <form
-                                className="grid gap-2 p-4 sm:grid-cols-[1fr_140px_140px_auto]"
-                                onSubmit={form.handleSubmit((values) =>
-                                    router.post(
-                                        `/projects/${project.id}/tasks`,
-                                        {
-                                            ...values,
-                                            status: 'todo',
-                                            assignee_id: values.assignee_id
-                                                ? Number(values.assignee_id)
-                                                : null,
-                                            due_date: values.due_date || null,
-                                        },
-                                        { onSuccess: () => form.reset() },
-                                    ),
-                                )}
-                            >
-                                <Input
-                                    placeholder="Add a task"
-                                    {...form.register('title')}
-                                />
-                                <select
-                                    className={controlClass}
-                                    {...form.register('priority')}
+                            {project.tasks.map((task) => (
+                                <div
+                                    key={task.id}
+                                    className="flex flex-wrap items-center gap-3 border-b px-4 py-3 text-sm last:border-b-0 hover:bg-[#f7fbfd]"
                                 >
-                                    {Object.entries(catalog.priorities).map(
-                                        ([key, label]) => (
-                                            <option key={key} value={key}>
-                                                {label}
-                                            </option>
+                                    <StatusCell
+                                        value={task.status}
+                                        options={catalog.task_statuses}
+                                        disabled={!can.write}
+                                        className="h-7 min-w-[92px]"
+                                        onChange={(status) =>
+                                            router.patch(
+                                                `/tasks/${task.id}`,
+                                                { status },
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <p
+                                            className={
+                                                task.status === 'done'
+                                                    ? 'text-muted-foreground line-through'
+                                                    : 'font-medium'
+                                            }
+                                        >
+                                            {task.title}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {task.assignee?.name ??
+                                                'Unassigned'}{' '}
+                                            · {formatDate(task.due_date)}
+                                        </p>
+                                    </div>
+                                    <StatusCell
+                                        value={task.priority}
+                                        options={catalog.priorities}
+                                        disabled={!can.write}
+                                        className="h-7 min-w-[92px]"
+                                        onChange={(priority) =>
+                                            router.patch(
+                                                `/tasks/${task.id}`,
+                                                { priority },
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                    />
+                                </div>
+                            ))}
+                            {can.write ? (
+                                <form
+                                    className="grid gap-2 p-4 sm:grid-cols-[1fr_140px_140px_auto]"
+                                    onSubmit={form.handleSubmit((values) =>
+                                        router.post(
+                                            `/projects/${project.id}/tasks`,
+                                            {
+                                                ...values,
+                                                status: 'todo',
+                                                assignee_id: values.assignee_id
+                                                    ? Number(values.assignee_id)
+                                                    : null,
+                                                due_date:
+                                                    values.due_date || null,
+                                            },
+                                            { onSuccess: () => form.reset() },
                                         ),
                                     )}
-                                </select>
-                                <select
-                                    className={controlClass}
-                                    {...form.register('assignee_id')}
                                 >
-                                    <option value="">Unassigned</option>
-                                    {people.map((person) => (
-                                        <option
-                                            key={person.id}
-                                            value={person.id}
-                                        >
-                                            {person.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <Button type="submit">Add</Button>
-                            </form>
-                        ) : null}
-                    </Panel>
+                                    <Input
+                                        placeholder="Add a task"
+                                        {...form.register('title')}
+                                    />
+                                    <select
+                                        className={controlClass}
+                                        {...form.register('priority')}
+                                    >
+                                        {Object.entries(catalog.priorities).map(
+                                            ([key, label]) => (
+                                                <option key={key} value={key}>
+                                                    {label}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                    <select
+                                        className={controlClass}
+                                        {...form.register('assignee_id')}
+                                    >
+                                        <option value="">Unassigned</option>
+                                        {people.map((person) => (
+                                            <option
+                                                key={person.id}
+                                                value={person.id}
+                                            >
+                                                {person.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <Button type="submit">Add</Button>
+                                </form>
+                            ) : null}
+                        </Panel>
+
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <Panel className="p-4">
+                                <p className="text-sm font-semibold">
+                                    Linked quotations
+                                </p>
+                                {(project.quotations ?? []).length === 0 ? (
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        No quotation linked to this project yet.
+                                    </p>
+                                ) : (
+                                    <div className="mt-2 divide-y">
+                                        {(project.quotations ?? []).map(
+                                            (quote) => (
+                                                <Link
+                                                    key={quote.id}
+                                                    href={`/finance/quotations/${quote.id}`}
+                                                    className="flex items-center justify-between py-2 text-sm hover:text-[#225175]"
+                                                >
+                                                    <span>
+                                                        <span className="font-mono text-xs font-semibold">
+                                                            {quote.number}
+                                                        </span>
+                                                        <span className="block text-xs text-muted-foreground">
+                                                            {inr(quote.total)}
+                                                        </span>
+                                                    </span>
+                                                    <StatusPill
+                                                        value={quote.status}
+                                                        label={labelOf(
+                                                            catalog.quote_statuses,
+                                                            quote.status,
+                                                        )}
+                                                    />
+                                                </Link>
+                                            ),
+                                        )}
+                                    </div>
+                                )}
+                            </Panel>
+
+                            <Panel className="p-4">
+                                <p className="text-sm font-semibold">
+                                    Lab tests & samples
+                                </p>
+                                {(project.test_orders ?? []).length === 0 &&
+                                (project.samples ?? []).length === 0 ? (
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        No lab tests or samples linked yet.
+                                    </p>
+                                ) : (
+                                    <div className="mt-2 divide-y">
+                                        {(project.test_orders ?? []).map(
+                                            (order) => (
+                                                <Link
+                                                    key={`t-${order.id}`}
+                                                    href="/testing"
+                                                    className="flex items-center justify-between py-2 text-sm"
+                                                >
+                                                    <span>
+                                                        <span className="font-mono text-xs font-semibold">
+                                                            {order.code}
+                                                        </span>
+                                                        <span className="block text-xs text-muted-foreground">
+                                                            {order.standard
+                                                                ?.code ??
+                                                                ''}{' '}
+                                                            {order.lab?.name
+                                                                ? `· ${order.lab.name}`
+                                                                : ''}
+                                                        </span>
+                                                    </span>
+                                                    <StatusPill
+                                                        value={order.status}
+                                                        label={labelOf(
+                                                            catalog.test_statuses,
+                                                            order.status,
+                                                        )}
+                                                    />
+                                                </Link>
+                                            ),
+                                        )}
+                                        {(project.samples ?? []).map(
+                                            (sample) => (
+                                                <Link
+                                                    key={`s-${sample.id}`}
+                                                    href="/samples"
+                                                    className="flex items-center justify-between py-2 text-sm"
+                                                >
+                                                    <span>
+                                                        <span className="font-mono text-xs font-semibold">
+                                                            {sample.code}
+                                                        </span>
+                                                        <span className="block text-xs text-muted-foreground">
+                                                            {sample.description}
+                                                        </span>
+                                                    </span>
+                                                    <StatusPill
+                                                        value={sample.status}
+                                                        label={labelOf(
+                                                            catalog.sample_statuses,
+                                                            sample.status,
+                                                        )}
+                                                    />
+                                                </Link>
+                                            ),
+                                        )}
+                                    </div>
+                                )}
+                            </Panel>
+                        </div>
+                    </div>
+
                     <div className="space-y-4">
                         <Panel className="space-y-3 p-4">
                             <div className="flex items-end justify-between gap-3">
@@ -372,6 +618,7 @@ export default function ProjectShow({
                                 ))}
                             </div>
                         </Panel>
+
                         <Panel className="space-y-3 p-4 text-sm">
                             <Field label="Category of work">
                                 <select
@@ -400,55 +647,37 @@ export default function ProjectShow({
                                     ))}
                                 </select>
                             </Field>
-                            <Field label="Status">
-                                <select
-                                    className={controlClass}
-                                    disabled={!can.write}
+                            <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">
+                                    Status
+                                </span>
+                                <StatusCell
                                     value={project.status}
-                                    onChange={(event) => {
-                                        if (
-                                            event.target.value === 'delivered'
-                                        ) {
-                                            askRenewal();
-                                            return;
-                                        }
-                                        save({
-                                            status: event.target.value,
-                                            requires_renewal: false,
-                                        });
-                                    }}
-                                >
-                                    {Object.entries(
-                                        catalog.project_statuses,
-                                    ).map(([key, label]) => (
-                                        <option key={key} value={key}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
-                            <div className="flex justify-between">
+                                    options={catalog.project_statuses}
+                                    disabled={!can.write}
+                                    onChange={handleStatusChange}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between">
                                 <span className="text-muted-foreground">
                                     Priority
                                 </span>
-                                <StatusPill
+                                <StatusCell
                                     value={project.priority}
-                                    label={labelOf(
-                                        catalog.priorities,
-                                        project.priority,
-                                    )}
+                                    options={catalog.priorities}
+                                    disabled={!can.write}
+                                    onChange={(priority) => save({ priority })}
                                 />
                             </div>
-                            <div className="flex justify-between">
+                            <div className="flex items-center justify-between">
                                 <span className="text-muted-foreground">
                                     Health
                                 </span>
-                                <StatusPill
+                                <StatusCell
                                     value={project.health}
-                                    label={labelOf(
-                                        catalog.health,
-                                        project.health,
-                                    )}
+                                    options={catalog.health}
+                                    disabled={!can.write}
+                                    onChange={(health) => save({ health })}
                                 />
                             </div>
                             <div className="flex justify-between">
@@ -581,6 +810,6 @@ export default function ProjectShow({
 ProjectShow.layout = {
     breadcrumbs: [
         { title: 'Projects', href: '/projects' },
-        { title: 'Project', href: '/projects' },
+        { title: 'Project 360', href: '/projects' },
     ],
 };

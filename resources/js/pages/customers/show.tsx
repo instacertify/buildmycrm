@@ -1,10 +1,20 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { FileText, Folder } from 'lucide-react';
+import {
+    BadgeCheck,
+    FilePlus2,
+    FileQuestion,
+    FileText,
+    FlaskConical,
+    Folder,
+    FolderKanban,
+    Package,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Page, Panel, StatusPill } from '@/components/meridian/ui';
+import { StatusCell } from '@/components/meridian/board-ui';
+import { Metric, Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
@@ -26,12 +36,15 @@ type Customer = {
     legal_name: string;
     brand_name: string;
     gstin: string | null;
+    pan?: string | null;
     industry: string | null;
     address_line: string | null;
     city: string | null;
     state: string | null;
     pin: string | null;
+    website?: string | null;
     status: string;
+    owner_id: number | null;
     since: string | null;
     notes: string | null;
     owner?: { name: string; title?: string | null } | null;
@@ -75,7 +88,13 @@ type Customer = {
         product: string;
         stage: string;
     }[];
-    quotations: { id: number; number: string; status: string; total: string }[];
+    quotations: {
+        id: number;
+        number: string;
+        subject?: string;
+        status: string;
+        total: string;
+    }[];
     invoices: {
         id: number;
         number: string;
@@ -99,8 +118,12 @@ const contactSchema = z.object({
 });
 
 export default function CustomerShow({ customer }: { customer: Customer }) {
-    const { catalog } = usePage().props;
+    const { catalog, auth } = usePage().props;
     const can = useCan('customers');
+    const canFinance = useCan('finance');
+    const canProjects = useCan('projects');
+    const canTesting = useCan('testing');
+    const canCerts = useCan('certifications');
     const [tab, setTab] = useState<'overview' | 'drive' | 'work' | 'finance'>(
         'overview',
     );
@@ -117,46 +140,228 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
     });
     const [folderName, setFolderName] = useState('');
 
+    const quotedTotal = customer.quotations.reduce(
+        (sum, q) => sum + Number(q.total || 0),
+        0,
+    );
+    const outstanding = customer.invoices.reduce(
+        (sum, inv) =>
+            sum + Math.max(0, Number(inv.total) - Number(inv.amount_paid)),
+        0,
+    );
+
+    function changeStatus(status: string) {
+        router.patch(
+            `/customers/${customer.id}`,
+            {
+                legal_name: customer.legal_name,
+                brand_name: customer.brand_name,
+                gstin: customer.gstin,
+                pan: customer.pan ?? null,
+                industry: customer.industry,
+                address_line: customer.address_line,
+                city: customer.city,
+                state: customer.state,
+                pin: customer.pin,
+                website: customer.website ?? null,
+                status,
+                owner_id: customer.owner_id ?? auth.user?.id ?? 1,
+                since: customer.since?.slice(0, 10) ?? null,
+                notes: customer.notes,
+            },
+            { preserveScroll: true },
+        );
+    }
+
     return (
         <>
             <Head title={customer.brand_name} />
             <Page
-                eyebrow={customer.code}
+                eyebrow={`Customer 360 · ${customer.code}`}
                 title={customer.brand_name}
                 description={customer.legal_name}
                 actions={
-                    <StatusPill
-                        value={customer.status}
-                        label={labelOf(
-                            catalog.customer_statuses,
-                            customer.status,
-                        )}
-                    />
+                    <>
+                        <StatusCell
+                            value={customer.status}
+                            options={catalog.customer_statuses}
+                            disabled={!can.write}
+                            onChange={changeStatus}
+                        />
+                        {canFinance.write ? (
+                            <Button asChild size="sm" className="gap-1.5">
+                                <Link
+                                    href={`/finance/quotations/create?customer=${customer.id}`}
+                                >
+                                    <FilePlus2 className="size-4" />
+                                    New quotation
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canProjects.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link
+                                    href={`/projects?new=1&customer=${customer.id}`}
+                                >
+                                    <FolderKanban className="size-4" />
+                                    Project
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canTesting.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link
+                                    href={`/testing?new=1&customer=${customer.id}`}
+                                >
+                                    <FlaskConical className="size-4" />
+                                    Book test
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canCerts.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="gap-1.5"
+                            >
+                                <Link
+                                    href={`/certifications?new=1&customer=${customer.id}`}
+                                >
+                                    <BadgeCheck className="size-4" />
+                                    Certification
+                                </Link>
+                            </Button>
+                        ) : null}
+                    </>
                 }
             >
-                <div className="flex flex-wrap gap-2">
-                    {(['overview', 'drive', 'work', 'finance'] as const).map(
-                        (item) => (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <Metric
+                        label="Active engagements"
+                        value={String(customer.projects.length)}
+                        hint={`${customer.certifications.length} certifications · ${customer.test_orders.length} tests`}
+                        accent="#225175"
+                    />
+                    <Metric
+                        label="Quotations"
+                        value={inr(quotedTotal)}
+                        hint={`${customer.quotations.length} proposals filed`}
+                        accent="#ef6a24"
+                    />
+                    <Metric
+                        label="Balance due"
+                        value={inr(outstanding)}
+                        hint={`${customer.invoices.length} tax invoices`}
+                        accent={outstanding > 0 ? '#fdab3d' : '#00c875'}
+                    />
+                    <Metric
+                        label="Compliance desk"
+                        value={`${customer.document_requests.length} docs`}
+                        hint={`${customer.samples.length} samples tracked`}
+                        accent="#a25ddc"
+                    />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        {(
+                            [
+                                ['overview', 'Overview'],
+                                [
+                                    'work',
+                                    `Work (${customer.projects.length + customer.test_orders.length + customer.certifications.length})`,
+                                ],
+                                [
+                                    'finance',
+                                    `Finance (${customer.quotations.length + customer.invoices.length})`,
+                                ],
+                                [
+                                    'drive',
+                                    `Drive (${customer.drive_nodes.length})`,
+                                ],
+                            ] as const
+                        ).map(([item, label]) => (
                             <Button
                                 key={item}
                                 type="button"
                                 size="sm"
                                 variant={tab === item ? 'default' : 'outline'}
                                 onClick={() => setTab(item)}
-                                className="capitalize"
                             >
-                                {item}
+                                {label}
                             </Button>
-                        ),
-                    )}
+                        ))}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {can.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="ghost"
+                                className="gap-1.5 text-xs text-[#225175]"
+                            >
+                                <Link
+                                    href={`/documents?customer=${customer.id}`}
+                                >
+                                    <FileQuestion className="size-3.5" />
+                                    Request documents
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {canTesting.write ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                variant="ghost"
+                                className="gap-1.5 text-xs text-[#225175]"
+                            >
+                                <Link href={`/samples?customer=${customer.id}`}>
+                                    <Package className="size-3.5" />
+                                    Log sample
+                                </Link>
+                            </Button>
+                        ) : null}
+                    </div>
                 </div>
 
                 {tab === 'overview' ? (
-                    <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+                    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
                         <div className="space-y-4">
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <WorkList
+                                    title="Quotations"
+                                    rows={customer.quotations.map((quote) => ({
+                                        href: `/finance/quotations/${quote.id}`,
+                                        title: `${quote.number}${quote.subject ? ` · ${quote.subject}` : ''}`,
+                                        meta: inr(quote.total),
+                                        status: quote.status,
+                                    }))}
+                                />
+                                <WorkList
+                                    title="Projects"
+                                    rows={customer.projects.map((project) => ({
+                                        href: `/projects/${project.id}`,
+                                        title: project.name,
+                                        meta: project.code,
+                                        status: project.status,
+                                    }))}
+                                />
+                            </div>
+
                             <Panel className="p-4">
                                 <div className="flex items-center justify-between">
-                                    <p className="text-sm font-medium">
+                                    <p className="text-sm font-semibold">
                                         People
                                     </p>
                                 </div>
@@ -174,7 +379,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                                     {person.role}
                                                 </p>
                                             </div>
-                                            <p className="text-xs text-muted-foreground">
+                                            <p className="text-right text-xs text-muted-foreground">
                                                 {person.email}
                                                 <br />
                                                 {person.phone}
@@ -220,8 +425,9 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                     </form>
                                 ) : null}
                             </Panel>
+
                             <Panel className="p-4">
-                                <p className="text-sm font-medium">
+                                <p className="text-sm font-semibold">
                                     Recent on this account
                                 </p>
                                 <div className="mt-3 space-y-2">
@@ -230,7 +436,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                         .map((activity) => (
                                             <p
                                                 key={activity.id}
-                                                className="text-sm"
+                                                className="border-l-2 border-[#225175]/30 pl-3 text-sm"
                                             >
                                                 <span className="text-muted-foreground">
                                                     {formatDate(
@@ -247,23 +453,33 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                 </div>
                             </Panel>
                         </div>
-                        <Panel className="space-y-2 p-4 text-sm">
-                            <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
-                                Record
+                        <Panel className="space-y-2.5 p-4 text-sm">
+                            <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                                Account record
                             </p>
-                            <p>{customer.industry}</p>
-                            <p>
+                            <p className="font-medium">{customer.industry}</p>
+                            <p className="text-xs text-muted-foreground">
                                 {customer.address_line}
                                 <br />
                                 {[customer.city, customer.state, customer.pin]
                                     .filter(Boolean)
                                     .join(', ')}
                             </p>
-                            <p className="font-mono text-xs">
+                            <p className="rounded bg-[#f7fbfd] px-2.5 py-1.5 font-mono text-xs">
                                 GSTIN {customer.gstin ?? '—'}
                             </p>
-                            <p>Owner {customer.owner?.name}</p>
-                            <p>Since {formatDate(customer.since)}</p>
+                            <p className="text-xs">
+                                <span className="text-muted-foreground">
+                                    Owner:{' '}
+                                </span>
+                                {customer.owner?.name ?? '—'}
+                            </p>
+                            <p className="text-xs">
+                                <span className="text-muted-foreground">
+                                    Since:{' '}
+                                </span>
+                                {formatDate(customer.since)}
+                            </p>
                             <p className="text-xs text-muted-foreground">
                                 {customer.notes}
                             </p>
@@ -282,7 +498,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                     key={folder.id}
                                     type="button"
                                     onClick={() => setFolderId(folder.id)}
-                                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${folder.id === folderId ? 'bg-[#225175]/10 text-[#225175]' : ''}`}
+                                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${folder.id === folderId ? 'bg-[#225175]/10 font-medium text-[#225175]' : ''}`}
                                 >
                                     <Folder className="size-4" /> {folder.name}
                                 </button>
@@ -493,7 +709,20 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                 {tab === 'finance' ? (
                     <div className="grid gap-4 lg:grid-cols-2">
                         <Panel className="p-4">
-                            <p className="text-sm font-medium">Quotations</p>
+                            <div className="flex items-center justify-between">
+                                <p className="text-sm font-semibold">
+                                    Quotations
+                                </p>
+                                {canFinance.write ? (
+                                    <Button asChild size="sm" variant="outline">
+                                        <Link
+                                            href={`/finance/quotations/create?customer=${customer.id}`}
+                                        >
+                                            + New quotation
+                                        </Link>
+                                    </Button>
+                                ) : null}
+                            </div>
                             {customer.quotations.length === 0 ? (
                                 <p className="mt-3 text-sm text-muted-foreground">
                                     No quotation on file yet.
@@ -511,7 +740,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                             href={`/finance/quotations/${quote.id}`}
                                             className="flex items-center justify-between text-sm"
                                         >
-                                            <span className="font-mono">
+                                            <span className="font-mono font-medium text-[#225175]">
                                                 {quote.number}
                                             </span>
                                             <StatusPill
@@ -521,16 +750,16 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                                     quote.status,
                                                 )}
                                             />
-                                            <span className="font-mono">
+                                            <span className="font-mono font-semibold">
                                                 {inr(quote.total)}
                                             </span>
                                         </Link>
                                         {filed ? (
                                             <a
                                                 href={`/drive/${filed.id}/download`}
-                                                className="text-xs text-[#225175]"
+                                                className="text-xs text-[#225175] hover:underline"
                                             >
-                                                On this customer's drive
+                                                On this customer&apos;s drive
                                             </a>
                                         ) : null}
                                     </div>
@@ -538,7 +767,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                             })}
                         </Panel>
                         <Panel className="p-4">
-                            <p className="text-sm font-medium">Invoices</p>
+                            <p className="text-sm font-semibold">Invoices</p>
                             {customer.invoices.length === 0 ? (
                                 <p className="mt-3 text-sm text-muted-foreground">
                                     Nothing issued yet.
@@ -586,18 +815,21 @@ function WorkList({
     const maps = {
         ...catalog.project_statuses,
         ...catalog.test_statuses,
+        ...catalog.quote_statuses,
+        ...catalog.document_statuses,
+        ...catalog.sample_statuses,
         ...catalog.cert_schemes.BIS.stages,
     };
 
     return (
         <Panel className="p-4">
-            <p className="text-sm font-medium">{title}</p>
+            <p className="text-sm font-semibold">{title}</p>
             <div className="mt-3 space-y-3">
                 {rows.map((row) => (
                     <Link
                         key={row.href + row.title}
                         href={row.href}
-                        className="block"
+                        className="block rounded-lg p-1.5 transition hover:bg-[#f7fbfd]"
                     >
                         <div className="flex items-center justify-between gap-2">
                             <p className="text-sm font-medium">{row.title}</p>
@@ -624,6 +856,6 @@ function WorkList({
 CustomerShow.layout = {
     breadcrumbs: [
         { title: 'Customers', href: '/customers' },
-        { title: 'Record', href: '/customers' },
+        { title: 'Customer 360', href: '/customers' },
     ],
 };

@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\JournalLine;
+use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Project;
 use App\Models\Quotation;
@@ -70,17 +71,25 @@ class FinanceController extends Controller
 
         return Inertia::render('quotations/index', [
             'quotations' => Quotation::query()
-                ->with('customer:id,brand_name')
+                ->with(['customer:id,brand_name', 'project:id,code,name', 'owner:id,name'])
                 ->latest('issue_date')
+                ->latest('id')
                 ->get()
                 ->map(fn (Quotation $quote): array => [
                     'id' => $quote->id,
                     'number' => $quote->number,
                     'status' => $quote->status,
                     'subject' => $quote->subject,
+                    'service_name' => $quote->service_name,
+                    'timeline' => $quote->timeline,
                     'issue_date' => $quote->issue_date->toDateString(),
+                    'valid_until' => $quote->valid_until->toDateString(),
                     'total' => $quote->total,
+                    'customer_id' => $quote->customer_id,
                     'customer' => $quote->customer?->brand_name,
+                    'project_id' => $quote->project_id,
+                    'project_code' => $quote->project?->code,
+                    'owner' => $quote->owner?->name,
                     'editable' => in_array($quote->status, ['draft', 'sent'], true),
                     'share_url' => $this->shareUrl($quote),
                     'decision_note' => $quote->decision_note,
@@ -93,10 +102,24 @@ class FinanceController extends Controller
     {
         $user = $this->authorizeModule('finance', true);
         $template = QuotationTemplate::query()->find($request->integer('template'));
+        $lead = Lead::query()->find($request->integer('lead'));
+        $project = Project::query()->find($request->integer('project'));
+        $customerId = $request->integer('customer')
+            ?: ($project instanceof Project ? $project->customer_id : null)
+            ?: ($lead instanceof Lead ? $lead->customer_id : null);
 
         return Inertia::render('finance/quote', [
             'quotation' => null,
             'template' => $template instanceof QuotationTemplate ? $this->templatePayload($template) : null,
+            'templates' => $this->templateCatalog(),
+            'defaults' => [
+                'customer_id' => $customerId,
+                'project_id' => $project instanceof Project ? $project->id : null,
+                'lead_id' => $lead instanceof Lead ? $lead->id : null,
+                'subject' => $lead instanceof Lead && is_string($lead->product_interest) && trim($lead->product_interest) !== ''
+                    ? trim($lead->product_interest)
+                    : ($project instanceof Project ? $project->name : null),
+            ],
             'customers' => $this->customers(),
             'projects' => Project::query()->get(['id', 'code', 'name', 'customer_id']),
             'offers' => $this->offers(),
@@ -119,10 +142,11 @@ class FinanceController extends Controller
     public function editQuote(Quotation $quotation): Response
     {
         $user = $this->authorizeModule('finance');
-        $quotation->load(['items.standard:id,code,title', 'items.lab:id,name', 'customer', 'owner:id,name']);
+        $quotation->load(['items.standard:id,code,title', 'items.lab:id,name', 'customer', 'owner:id,name', 'project:id,code,name', 'lead:id,company,stage']);
 
         return Inertia::render('finance/quote', [
             'quotation' => $quotation,
+            'templates' => $this->templateCatalog(),
             'customers' => $this->customers(),
             'projects' => Project::query()->get(['id', 'code', 'name', 'customer_id']),
             'offers' => $this->offers(),
@@ -190,6 +214,66 @@ class FinanceController extends Controller
         $this->toast('Share link is ready. The customer can accept or disapprove it.');
 
         return back();
+    }
+
+    public function updateStatus(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeModule('finance', true);
+
+        if ($this->locked($quotation)) {
+            throw ValidationException::withMessages([
+                'status' => 'This quotation has already been accepted or disapproved.',
+            ]);
+        }
+
+        $data = $request->validate([
+            'status' => ['required', Catalog::in('quote_statuses')],
+        ]);
+
+        $quotation->update(['status' => $data['status']]);
+        ActivityLogger::log((int) $quotation->customer_id, 'finance', 'Quotation '.$quotation->number.' moved to '.$data['status'].'.', $quotation);
+        $this->toast('Quotation status updated.');
+
+        return back();
+    }
+
+    public function projectFromQuote(Quotation $quotation): RedirectResponse
+    {
+        $user = $this->authorizeModule('projects', true);
+        $quotation->loadMissing(['items', 'project']);
+
+        if ($quotation->project instanceof Project) {
+            return redirect()->route('projects.show', $quotation->project);
+        }
+
+        $project = Project::query()->create([
+            'customer_id' => $quotation->customer_id,
+            'code' => Sequences::next('PRJ', Project::class, 'code'),
+            'name' => $quotation->subject,
+            'summary' => $quotation->notes ?: ('Opened from quotation '.$quotation->number.'.'),
+            'status' => 'initiated',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $quotation->owner_id ?? $user->id,
+            'work_category_id' => $quotation->work_category_id,
+            'start_date' => today(),
+        ]);
+
+        foreach ($quotation->items as $index => $item) {
+            $project->tasks()->create([
+                'title' => Str::limit($item->description, 175),
+                'status' => 'todo',
+                'priority' => 'medium',
+                'assignee_id' => $project->owner_id,
+                'sort' => $index + 1,
+            ]);
+        }
+
+        $quotation->forceFill(['project_id' => $project->id])->save();
+        ActivityLogger::log((int) $quotation->customer_id, 'project', 'Project '.$project->code.' opened from quotation '.$quotation->number.'.', $project);
+        $this->toast('Project '.$project->code.' opened from quotation.');
+
+        return redirect()->route('projects.show', $project);
     }
 
     public function fileQuote(Quotation $quotation): RedirectResponse
@@ -314,15 +398,24 @@ class FinanceController extends Controller
         return $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],
             'project_id' => ['nullable', 'exists:projects,id'],
+            'quotation_template_id' => ['nullable', 'exists:quotation_templates,id'],
+            'lead_id' => ['nullable', 'exists:leads,id'],
             'status' => ['required', Catalog::in('quote_statuses')],
             'issue_date' => ['required', 'date'],
             'valid_until' => ['required', 'date', 'after_or_equal:issue_date'],
             'work_category_id' => ['nullable', 'exists:work_categories,id'],
             'subject' => ['required', 'string', 'max:180'],
+            'service_name' => ['nullable', 'string', 'max:180'],
+            'certification_type' => ['nullable', 'string', 'max:80'],
+            'timeline' => ['nullable', 'string', 'max:120'],
+            'sections' => ['nullable', 'array'],
+            'sections.*' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
             'terms' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.description' => ['required', 'string', 'max:240'],
+            'items.*.destination' => ['nullable', 'string', 'max:80'],
+            'items.*.category' => ['nullable', 'string', 'max:40'],
             'items.*.standard_id' => ['nullable', 'exists:standards,id'],
             'items.*.lab_id' => ['nullable', 'exists:labs,id'],
             'items.*.qty' => ['required', 'numeric', 'min:0.01'],
@@ -437,40 +530,136 @@ class FinanceController extends Controller
     }
 
     /**
-     * @return array{id: int, name: string, subject: string, notes: string, items: list<array{description: string, qty: float, unit_price: float, tat_days: int}>}
+     * @return list<array<string, mixed>>
+     */
+    private function templateCatalog(): array
+    {
+        return array_values(
+            QuotationTemplate::query()
+                ->where('active', true)
+                ->orderBy('kind')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (QuotationTemplate $template): array => $this->templatePayload($template))
+                ->all(),
+        );
+    }
+
+    /**
+     * @return array{
+     *     id: int,
+     *     name: string,
+     *     kind: string,
+     *     family: string|null,
+     *     service_name: string|null,
+     *     certification_type: string|null,
+     *     standard: string|null,
+     *     timeline: string|null,
+     *     validity_days: int|null,
+     *     subject: string,
+     *     notes: string,
+     *     sections: array<string, string>,
+     *     items: list<array{description: string, destination: string, category: string, qty: float, unit_price: float, tat_days: int}>
+     * }
      */
     private function templatePayload(QuotationTemplate $template): array
     {
         $items = [];
 
-        foreach ([...$template->cost_lines, ...$template->test_lines] as $line) {
-            $description = $line['particulars'] ?? $line['test_name'] ?? $line['description'] ?? $line['standard'] ?? null;
+        foreach ($template->cost_lines as $line) {
+            if (! empty($line['exclude'])) {
+                continue;
+            }
+            $description = $line['particulars'] ?? $line['description'] ?? null;
             if (! is_string($description) || trim($description) === '') {
                 continue;
             }
-            $qty = $line['qty'] ?? $line['samples'] ?? 1;
+            $qty = $line['qty'] ?? 1;
+            $price = $line['unit_price'] ?? 0;
+            $destination = is_string($line['destination'] ?? null) && trim($line['destination']) !== ''
+                ? trim($line['destination'])
+                : 'Payable to Instacertify';
+            $items[] = [
+                'description' => trim($description),
+                'destination' => $destination,
+                'category' => 'cost',
+                'qty' => is_numeric($qty) && (float) $qty > 0 ? (float) $qty : 1.0,
+                'unit_price' => is_numeric($price) ? (float) $price : 0.0,
+                'tat_days' => 0,
+            ];
+        }
+
+        foreach ($template->test_lines as $line) {
+            $description = $line['test_name'] ?? $line['description'] ?? $line['standard'] ?? null;
+            if (! is_string($description) || trim($description) === '') {
+                continue;
+            }
+            $qty = $line['samples'] ?? $line['qty'] ?? 1;
             $price = $line['unit_price'] ?? 0;
             $items[] = [
                 'description' => trim($description),
-                'qty' => is_numeric($qty) && (float) $qty > 0 ? (float) $qty : 1,
-                'unit_price' => is_numeric($price) ? (float) $price : 0,
+                'destination' => 'Payable to Laboratory',
+                'category' => 'test',
+                'qty' => is_numeric($qty) && (float) $qty > 0 ? (float) $qty : 1.0,
+                'unit_price' => is_numeric($price) ? (float) $price : 0.0,
                 'tat_days' => 0,
             ];
         }
 
         if ($items === []) {
-            $items[] = ['description' => $template->name, 'qty' => 1.0, 'unit_price' => 0.0, 'tat_days' => 0];
+            $items[] = [
+                'description' => $template->name,
+                'destination' => 'Payable to Instacertify',
+                'category' => 'cost',
+                'qty' => 1.0,
+                'unit_price' => 0.0,
+                'tat_days' => 0,
+            ];
         }
 
-        $notes = trim(implode(' · ', array_filter([$template->family, $template->standard])));
+        $sections = [];
+
+        foreach ($template->sections as $key => $raw) {
+            if ($key === 'subject') {
+                continue;
+            }
+
+            $plain = $this->plainText($raw);
+
+            if ($plain !== '') {
+                $sections[$key] = $plain;
+            }
+        }
+
+        $notes = trim(implode(' · ', array_filter([$template->family, $template->standard, $template->timeline])));
 
         return [
             'id' => $template->id,
             'name' => $template->name,
+            'kind' => $template->kind,
+            'family' => $template->family,
+            'service_name' => $template->service_name,
+            'certification_type' => $template->certification_type,
+            'standard' => $template->standard,
+            'timeline' => $template->timeline,
+            'validity_days' => $template->validity_days,
             'subject' => $template->service_name ?: $template->name,
             'notes' => $notes !== '' ? $notes : 'Priced from the quotation library.',
+            'sections' => $sections,
             'items' => $items,
         ];
+    }
+
+    private function plainText(string $html): string
+    {
+        $withBreaks = preg_replace('/<\/(p|div|li|tr|h[1-6])>|<br\s*\/?>/i', "\n", $html);
+        $text = html_entity_decode(strip_tags((string) $withBreaks), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $lines = array_values(array_filter(
+            array_map(static fn (string $line): string => trim((string) preg_replace('/\s+/', ' ', $line)), explode("\n", $text)),
+            static fn (string $line): bool => $line !== '',
+        ));
+
+        return implode("\n", $lines);
     }
 
     /**
