@@ -1,15 +1,14 @@
 import { Head, router } from '@inertiajs/react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { DataTable } from '@/components/meridian/data-table';
-import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import { Field, Page, Panel, Segmented } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -39,11 +38,18 @@ type Lab = {
     city: string;
     nabl_number: string | null;
     scope_summary: string | null;
-    contact_name: string | null;
     prices_count: number;
     open_tests_count: number;
 };
-type Standard = { id: number; code: string; title: string };
+type Standard = {
+    id: number;
+    code: string;
+    title: string;
+    family: string;
+    scheme: string;
+    summary: string | null;
+    has_file: boolean;
+};
 
 const schema = z.object({
     lab_id: z.coerce.number().int().positive(),
@@ -63,8 +69,8 @@ export default function LabsIndex({
     offers: Offer[];
 }) {
     const can = useCan('labs');
-    const [scheme, setScheme] = useState('all');
-    const [picked, setPicked] = useState<string | null>(null);
+    const [view, setView] = useState<'labs' | 'standards'>('labs');
+    const [family, setFamily] = useState('all');
     const [open, setOpen] = useState(false);
     const form = useForm<
         z.input<typeof schema>,
@@ -80,176 +86,263 @@ export default function LabsIndex({
             sample_note: '',
         },
     });
-    const rows = offers.filter(
-        (offer) => scheme === 'all' || offer.scheme === scheme,
-    );
-    const comparison = offers
-        .filter((offer) => offer.standard_code === picked)
-        .sort((a, b) => a.price - b.price);
-    const columns = useMemo<ColumnDef<Offer, unknown>[]>(
+    const families = useMemo(
         () => [
-            {
-                accessorKey: 'standard_code',
-                header: 'Standard',
-                cell: ({ row }) => (
-                    <button
-                        type="button"
-                        className="text-left font-medium whitespace-nowrap"
-                        onClick={() => setPicked(row.original.standard_code)}
-                    >
-                        {row.original.standard_code}
-                    </button>
-                ),
-            },
-            { accessorKey: 'standard_title', header: 'Title' },
-            {
-                accessorKey: 'scheme',
-                header: 'Scheme',
-                cell: ({ row }) => (
-                    <StatusPill
-                        value="qualified"
-                        label={row.original.scheme ?? ''}
-                    />
-                ),
-            },
-            { accessorKey: 'family', header: 'Family' },
-            { accessorKey: 'lab_name', header: 'Laboratory' },
-            { accessorKey: 'lab_city', header: 'City' },
-            {
-                accessorKey: 'nabl_number',
-                header: 'NABL',
-                cell: ({ row }) => (
-                    <span className="font-mono text-xs">
-                        {row.original.nabl_number}
-                    </span>
-                ),
-            },
-            {
-                accessorKey: 'price',
-                header: 'Price',
-                cell: ({ row }) => (
-                    <span className="font-mono">{inr(row.original.price)}</span>
-                ),
-            },
-            {
-                accessorKey: 'tat_days',
-                header: 'TAT',
-                cell: ({ row }) => `${row.original.tat_days} d`,
-            },
-            { accessorKey: 'sample_note', header: 'Sample' },
+            'all',
+            ...Array.from(new Set(standards.map((item) => item.family))),
         ],
-        [],
+        [standards],
     );
-    const schemes = [
-        'all',
-        ...Array.from(
-            new Set(offers.map((offer) => offer.scheme).filter(Boolean)),
-        ),
-    ];
+    const visibleStandards = standards.filter(
+        (item) => family === 'all' || item.family === family,
+    );
 
     return (
         <>
-            <Head title="Labs and standards" />
+            <Head title="Lab library" />
             <Page
                 eyebrow="Laboratory"
-                title="Test library"
-                description="The tests each partner laboratory can run, with price and turnaround. Pick a standard to compare laboratories."
+                title="Lab library"
+                description="Each laboratory keeps its own set of standards. The same standard, such as IS 9873 Part 1, can be offered by more than one lab. Download a standard from the standards view."
                 actions={
-                    can.write ? (
-                        <Button type="button" onClick={() => setOpen(true)}>
-                            Add a price
-                        </Button>
-                    ) : null
+                    <>
+                        <Segmented
+                            label="Library view"
+                            value={view}
+                            onChange={setView}
+                            options={[
+                                ['labs', 'Labs'],
+                                ['standards', 'Standards'],
+                            ]}
+                        />
+                        {can.write ? (
+                            <Button type="button" onClick={() => setOpen(true)}>
+                                Add a price
+                            </Button>
+                        ) : null}
+                    </>
                 }
             >
-                <div className="grid gap-3 md:grid-cols-3">
-                    {labs.map((lab, index) => (
-                        <Panel
-                            key={lab.id}
-                            className="p-4"
-                            style={{
-                                borderTop: `4px solid ${['#579bfc', '#00c875', '#fdab3d', '#a25ddc', '#ff642e', '#00c2e0'][index % 6]}`,
-                            }}
-                        >
-                            <div className="flex items-start justify-between">
-                                <div>
-                                    <p className="font-medium">{lab.name}</p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {lab.city} · {lab.nabl_number}
-                                    </p>
-                                </div>
-                                <span className="font-mono text-xs">
-                                    {lab.code}
-                                </span>
-                            </div>
-                            <p className="mt-2 text-sm text-muted-foreground">
-                                {lab.scope_summary}
-                            </p>
-                            <p className="mt-3 text-xs">
-                                {lab.prices_count} standards ·{' '}
-                                {lab.open_tests_count} open tests
-                            </p>
-                        </Panel>
-                    ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    {schemes.map((item) => (
-                        <Button
-                            key={item}
-                            type="button"
-                            size="sm"
-                            variant={scheme === item ? 'default' : 'outline'}
-                            onClick={() => setScheme(item ?? 'all')}
-                        >
-                            {item === 'all' ? 'All schemes' : item}
-                        </Button>
-                    ))}
-                </div>
-                <div className="grid gap-4 xl:grid-cols-[1fr_280px]">
-                    <Panel>
-                        <DataTable
-                            columns={columns}
-                            data={rows}
-                            searchPlaceholder="Search a standard or laboratory"
-                        />
-                    </Panel>
-                    <Panel className="p-4">
-                        <p className="text-sm font-medium">
-                            {picked ?? 'Compare a standard'}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            Click a standard code to see every laboratory that
-                            tests it, cheapest first.
-                        </p>
-                        <div className="mt-4 space-y-3">
-                            {comparison.map((offer) => (
-                                <div
-                                    key={offer.id}
-                                    className="rounded-lg border p-3"
+                {view === 'labs' ? (
+                    <div className="grid gap-4 xl:grid-cols-2">
+                        {labs.map((lab) => {
+                            const rows = offers
+                                .filter((offer) => offer.lab_id === lab.id)
+                                .sort((a, b) =>
+                                    (a.standard_code ?? '').localeCompare(
+                                        b.standard_code ?? '',
+                                    ),
+                                );
+
+                            return (
+                                <Panel key={lab.id} className="p-4">
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="font-semibold">
+                                                {lab.name}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {lab.city}
+                                                {lab.nabl_number
+                                                    ? ` · ${lab.nabl_number}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                        <span className="font-mono text-xs text-muted-foreground">
+                                            {lab.code}
+                                        </span>
+                                    </div>
+                                    {lab.scope_summary ? (
+                                        <p className="mt-2 text-sm text-muted-foreground">
+                                            {lab.scope_summary}
+                                        </p>
+                                    ) : null}
+                                    <div className="mt-3">
+                                        {rows.length === 0 ? (
+                                            <p className="border-t py-3 text-sm text-muted-foreground">
+                                                No standards priced yet.
+                                            </p>
+                                        ) : (
+                                            rows.map((offer) => (
+                                                <div
+                                                    key={offer.id}
+                                                    className="grid gap-1 border-t py-2.5 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem] sm:items-baseline"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="font-mono text-xs font-semibold text-[#225175]">
+                                                            {
+                                                                offer.standard_code
+                                                            }
+                                                        </p>
+                                                        <p className="truncate text-sm">
+                                                            {
+                                                                offer.standard_title
+                                                            }
+                                                        </p>
+                                                    </div>
+                                                    <p className="font-mono text-sm sm:text-right">
+                                                        {inr(offer.price)}
+                                                    </p>
+                                                    <p className="text-sm text-muted-foreground sm:text-right">
+                                                        {offer.tat_days} days
+                                                    </p>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </Panel>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap gap-2">
+                            {families.map((item) => (
+                                <Button
+                                    key={item}
+                                    type="button"
+                                    size="sm"
+                                    aria-pressed={family === item}
+                                    variant={
+                                        family === item ? 'default' : 'outline'
+                                    }
+                                    onClick={() => setFamily(item)}
                                 >
-                                    <p className="text-sm font-medium">
-                                        {offer.lab_name}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {offer.lab_city} · {offer.nabl_number}
-                                    </p>
-                                    <p className="mt-2 font-mono text-sm">
-                                        {inr(offer.price)} · {offer.tat_days}{' '}
-                                        days
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {offer.sample_note}
-                                    </p>
-                                </div>
+                                    {item === 'all' ? 'All families' : item}
+                                </Button>
                             ))}
                         </div>
-                    </Panel>
-                </div>
+                        {visibleStandards.map((standard) => {
+                            const rows = offers
+                                .filter(
+                                    (offer) =>
+                                        offer.standard_id === standard.id,
+                                )
+                                .sort((a, b) => a.price - b.price);
+                            const cheapest = rows[0];
+                            const fastest = [...rows].sort(
+                                (a, b) =>
+                                    a.tat_days - b.tat_days ||
+                                    a.price - b.price,
+                            )[0];
+
+                            return (
+                                <Panel key={standard.id} className="p-4">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="font-mono text-xs font-semibold text-[#225175]">
+                                                {standard.code}
+                                            </p>
+                                            <p className="text-base font-semibold">
+                                                {standard.title}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {standard.family} ·{' '}
+                                                {standard.scheme}
+                                                {standard.has_file
+                                                    ? ' · your file'
+                                                    : ' · desk copy'}
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button asChild size="sm">
+                                                <a
+                                                    href={`/labs/standards/${standard.id}/download`}
+                                                >
+                                                    Download
+                                                </a>
+                                            </Button>
+                                            {can.write ? (
+                                                <label className="text-xs font-medium text-[#225175]">
+                                                    <span className="sr-only">
+                                                        Upload {standard.code}
+                                                    </span>
+                                                    <input
+                                                        type="file"
+                                                        accept="application/pdf"
+                                                        aria-label={`Upload ${standard.code}`}
+                                                        className="block max-w-44 text-xs"
+                                                        onChange={(event) => {
+                                                            const file =
+                                                                event.target
+                                                                    .files?.[0];
+                                                            if (!file) return;
+                                                            router.post(
+                                                                `/labs/standards/${standard.id}/file`,
+                                                                { file },
+                                                                {
+                                                                    forceFormData: true,
+                                                                },
+                                                            );
+                                                        }}
+                                                    />
+                                                </label>
+                                            ) : null}
+                                        </div>
+                                    </div>
+                                    {standard.summary ? (
+                                        <p className="mt-2 text-sm text-muted-foreground">
+                                            {standard.summary}
+                                        </p>
+                                    ) : null}
+                                    <div className="mt-3">
+                                        {rows.length === 0 ? (
+                                            <p className="border-t py-3 text-sm text-muted-foreground">
+                                                No laboratory runs this standard
+                                                yet.
+                                            </p>
+                                        ) : (
+                                            rows.map((offer) => (
+                                                <div
+                                                    key={offer.id}
+                                                    className="grid gap-1 border-t py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_7.5rem_5.5rem] sm:items-center"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="text-sm font-medium">
+                                                            {offer.lab_name}
+                                                        </p>
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {offer.lab_city}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {cheapest?.id ===
+                                                        offer.id ? (
+                                                            <span className="rounded-full bg-[#e3f9ef] px-2 py-0.5 text-[11px] font-semibold text-[#007a47]">
+                                                                Cheapest
+                                                            </span>
+                                                        ) : null}
+                                                        {fastest?.id ===
+                                                        offer.id ? (
+                                                            <span className="rounded-full bg-[#eaf2ff] px-2 py-0.5 text-[11px] font-semibold text-[#2563c9]">
+                                                                Fastest
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
+                                                    <p className="font-mono text-sm sm:text-right">
+                                                        {inr(offer.price)}
+                                                    </p>
+                                                    <p className="text-sm text-muted-foreground sm:text-right">
+                                                        {offer.tat_days} days
+                                                    </p>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </Panel>
+                            );
+                        })}
+                    </div>
+                )}
             </Page>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Price book row</DialogTitle>
+                        <DialogTitle>Add a laboratory price</DialogTitle>
+                        <DialogDescription>
+                            The same standard can be priced at more than one
+                            laboratory.
+                        </DialogDescription>
                     </DialogHeader>
                     <form
                         className="grid gap-3"
@@ -295,7 +388,7 @@ export default function LabsIndex({
                                     {...form.register('price')}
                                 />
                             </Field>
-                            <Field label="TAT days">
+                            <Field label="Lead time in days">
                                 <Input
                                     type="number"
                                     {...form.register('tat_days')}
@@ -314,5 +407,5 @@ export default function LabsIndex({
 }
 
 LabsIndex.layout = {
-    breadcrumbs: [{ title: 'Labs & standards', href: '/labs' }],
+    breadcrumbs: [{ title: 'Lab library', href: '/labs' }],
 };
