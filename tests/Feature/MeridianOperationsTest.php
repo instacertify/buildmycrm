@@ -955,6 +955,66 @@ class MeridianOperationsTest extends TestCase
         $this->get(route('quotations.public', 'not-a-real-token'))->assertNotFound();
     }
 
+    public function test_a_customer_can_accept_or_ask_to_revise_a_shared_quotation(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-441',
+            'legal_name' => 'Revise Appliances Private Limited',
+            'brand_name' => 'Revise',
+            'status' => 'active',
+            'state' => 'Uttar Pradesh',
+            'gstin' => '09ABCDE1234F1Z5',
+        ]);
+        $payload = [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-08',
+            'valid_until' => '2027-01-08',
+            'subject' => 'First offer',
+            'items' => [[
+                'description' => 'Coordination',
+                'qty' => 1,
+                'unit_price' => 4000,
+            ]],
+        ];
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertRedirect();
+        $quotation = Quotation::query()->where('subject', 'First offer')->firstOrFail();
+        $this->actingAs($finance)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'revision',
+        ])->assertSessionHasErrors('note');
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'revision',
+            'note' => 'Please reduce the consultancy fee',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('revision', $quotation->status);
+        $this->assertSame('Please reduce the consultancy fee', $quotation->decision_note);
+
+        $this->actingAs($finance)->put(route('quotations.update', $quotation), [
+            ...$payload,
+            'status' => 'revision',
+            'subject' => 'Revised offer',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('Revised offer', $quotation->subject);
+
+        $this->actingAs($finance)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('sent', $quotation->status);
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'accepted',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('accepted', $quotation->status);
+    }
+
     public function test_global_search_respects_module_permissions_and_finds_records(): void
     {
         $director = User::factory()->create(['role' => 'director']);

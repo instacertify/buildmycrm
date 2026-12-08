@@ -149,6 +149,7 @@ return [
         'sent' => 'Sent',
         'accepted' => 'Accepted',
         'declined' => 'Disapproved',
+        'revision' => 'Revision requested',
         'expired' => 'Expired',
     ],
 

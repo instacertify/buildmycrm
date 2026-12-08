@@ -165,18 +165,22 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
     const sharedQuotes = customer.quotations.filter(
         (quote) =>
             quote.shared_at ||
-            ['sent', 'accepted', 'declined'].includes(quote.status),
+            ['sent', 'accepted', 'declined', 'revision'].includes(quote.status),
     );
     const customerActions = [
         ...customer.quotations
-            .filter((quote) => ['accepted', 'declined'].includes(quote.status))
+            .filter((quote) =>
+                ['accepted', 'declined', 'revision'].includes(quote.status),
+            )
             .map((quote) => ({
                 id: `quote-${quote.id}`,
                 when: quote.decided_at || quote.shared_at || quote.issue_date,
                 text:
                     quote.status === 'accepted'
                         ? `Accepted ${quote.number}${quote.decision_note ? `: ${quote.decision_note}` : ''}`
-                        : `Disapproved ${quote.number}${quote.decision_note ? `: ${quote.decision_note}` : ''}`,
+                        : quote.status === 'revision'
+                          ? `Asked to revise ${quote.number}${quote.decision_note ? `: ${quote.decision_note}` : ''}`
+                          : `Disapproved ${quote.number}${quote.decision_note ? `: ${quote.decision_note}` : ''}`,
             })),
         ...customer.document_requests.flatMap((request) =>
             (request.items ?? [])

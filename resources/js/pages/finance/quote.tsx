@@ -73,6 +73,7 @@ type Quote = {
     project?: { id: number; code: string; name: string } | null;
     lead?: { id: number; company: string; stage: string } | null;
     zoho_estimate_number?: string | null;
+    decision_note?: string | null;
 };
 
 type LibraryTemplate = {
@@ -604,6 +605,12 @@ export default function QuotePage({
                     ) : null}
                 </div>
 
+                {quotation?.status === 'revision' && quotation.decision_note ? (
+                    <div className="rounded-xl border border-[#ffcb00] bg-[#fff8d6] px-4 py-3 text-sm text-[#8a6a00]">
+                        The customer asked for a revision:{' '}
+                        {quotation.decision_note}
+                    </div>
+                ) : null}
                 {shareUrl ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#225175]/20 bg-white px-4 py-2.5 text-sm">
                         <p className="truncate text-[#225175]">
@@ -611,6 +618,10 @@ export default function QuotePage({
                                 Customer link:
                             </span>{' '}
                             {shareUrl}
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                                They can accept this quotation or ask for a
+                                revision. Copy the link and send it.
+                            </span>
                         </p>
                         <div className="flex items-center gap-2">
                             <Button

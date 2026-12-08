@@ -92,7 +92,7 @@ class FinanceController extends Controller
                     'project_id' => $quote->project_id,
                     'project_code' => $quote->project?->code,
                     'owner' => $quote->owner?->name,
-                    'editable' => in_array($quote->status, ['draft', 'sent'], true),
+                    'editable' => in_array($quote->status, ['draft', 'sent', 'revision'], true),
                     'share_url' => $this->shareUrl($quote),
                     'decision_note' => $quote->decision_note,
                 ])
@@ -205,15 +205,18 @@ class FinanceController extends Controller
     {
         $this->authorizeModule('finance', true);
 
+        $again = $quotation->status === 'revision';
         $quotation->forceFill([
             'share_token' => is_string($quotation->share_token) && $quotation->share_token !== ''
                 ? $quotation->share_token
                 : Str::random(48),
-            'shared_at' => $quotation->shared_at ?? now(),
-            'status' => $quotation->status === 'draft' ? 'sent' : $quotation->status,
+            'shared_at' => now(),
+            'status' => in_array($quotation->status, ['draft', 'revision'], true) ? 'sent' : $quotation->status,
+            'decision_note' => $again ? null : $quotation->decision_note,
+            'decided_at' => $again ? null : $quotation->decided_at,
         ])->save();
         ActivityLogger::log((int) $quotation->customer_id, 'finance', 'Quotation '.$quotation->number.' shared with the customer.', $quotation);
-        $this->toast('Share link is ready. The customer can accept or disapprove it.');
+        $this->toast('Share link is ready. The customer can accept it or ask for a revision.');
 
         return back();
     }
