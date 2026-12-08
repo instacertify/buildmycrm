@@ -42,6 +42,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('reminders/dispatch', [ReminderController::class, 'store'])->name('reminders.dispatch');
 
     Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
+    Route::post('leads/options', [LeadController::class, 'storeOption'])->name('leads.options');
     Route::post('leads', [LeadController::class, 'store'])->name('leads.store');
     Route::get('leads/{lead}', [LeadController::class, 'show'])->name('leads.show');
     Route::patch('leads/{lead}', [LeadController::class, 'update'])->name('leads.update');

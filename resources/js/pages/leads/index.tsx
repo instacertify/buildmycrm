@@ -45,6 +45,7 @@ type Lead = {
     customer_id: number | null;
     next_follow_up: string | null;
     city: string | null;
+    country?: string | null;
     product_interest: string | null;
     request_category: string | null;
     project_type: string | null;
@@ -57,22 +58,114 @@ type Lead = {
 };
 
 const schema = z.object({
-    company: z.string().min(2),
-    contact_name: z.string().min(2),
+    company: z.string().trim().min(1, 'Company name is required'),
+    contact_name: z.string().trim().min(1, 'Name is required'),
     email: z.union([z.literal(''), z.string().email()]),
     phone: z.string().optional(),
-    source: z.string().min(1),
+    source: z.string().min(1, 'Choose a lead source'),
     stage: z.string().min(1),
     estimated_value: z.coerce.number().min(0),
     owner_id: z.coerce.number().int().positive(),
     next_follow_up: z.string().optional(),
     city: z.string().optional(),
+    country: z.string().optional(),
     product_interest: z.string().optional(),
     request_category: z.string().optional(),
     project_type: z.string().optional(),
     whatsapp: z.string().optional(),
     notes: z.string().optional(),
 });
+
+function ListedChoice({
+    label,
+    kind,
+    value,
+    options,
+    required = false,
+    allowEmpty = false,
+    emptyLabel = 'Select',
+    error,
+    onChange,
+}: {
+    label: string;
+    kind: 'source' | 'city' | 'country' | 'service';
+    value: string;
+    options: { value: string; label: string }[];
+    required?: boolean;
+    allowEmpty?: boolean;
+    emptyLabel?: string;
+    error?: string;
+    onChange: (value: string) => void;
+}) {
+    const [adding, setAdding] = useState(false);
+    const [draft, setDraft] = useState('');
+
+    function save() {
+        const name = draft.trim();
+
+        if (name === '') {
+            return;
+        }
+
+        router.post(
+            '/leads/options',
+            { kind, name },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    onChange(name);
+                    setDraft('');
+                    setAdding(false);
+                },
+            },
+        );
+    }
+
+    return (
+        <Field label={label} error={error}>
+            <select
+                className={controlClass}
+                required={required}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+            >
+                {allowEmpty ? <option value="">{emptyLabel}</option> : null}
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+            {adding ? (
+                <div className="mt-2 flex gap-2">
+                    <Input
+                        value={draft}
+                        placeholder={`Add ${label.toLowerCase()}`}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                                event.preventDefault();
+                                save();
+                            }
+                        }}
+                    />
+                    <Button type="button" variant="outline" onClick={save}>
+                        Add
+                    </Button>
+                </div>
+            ) : (
+                <button
+                    type="button"
+                    className="mt-1 w-fit text-left text-xs font-medium text-[#0c2340] underline"
+                    onClick={() => setAdding(true)}
+                >
+                    Add if it is missing
+                </button>
+            )}
+        </Field>
+    );
+}
 
 function todayKey(): string {
     const now = new Date();
@@ -97,9 +190,16 @@ function isDue(value: string | null): boolean {
 export default function LeadsIndex({
     leads,
     people,
+    lists,
 }: {
     leads: Lead[];
     people: Person[];
+    lists: {
+        sources: { value: string; label: string }[];
+        cities: string[];
+        countries: string[];
+        services: string[];
+    };
 }) {
     const { catalog, auth } = usePage().props;
     const can = useCan('leads');
@@ -139,6 +239,7 @@ export default function LeadsIndex({
             owner_id: auth.user?.id ?? people[0]?.id ?? 1,
             next_follow_up: '',
             city: '',
+            country: 'India',
             product_interest: '',
             request_category: '',
             project_type: '',
@@ -618,6 +719,9 @@ export default function LeadsIndex({
                                                         {lead.city
                                                             ? ` · ${lead.city}`
                                                             : ''}
+                                                        {lead.country
+                                                            ? ` · ${lead.country}`
+                                                            : ''}
                                                         {lead.product_interest
                                                             ? ` · ${lead.product_interest}`
                                                             : ''}
@@ -764,6 +868,9 @@ export default function LeadsIndex({
                                                         {lead.city
                                                             ? ` · ${lead.city}`
                                                             : ''}
+                                                        {lead.country
+                                                            ? ` · ${lead.country}`
+                                                            : ''}
                                                     </p>
                                                     {lead.product_interest ? (
                                                         <p className="mt-2 line-clamp-2 text-xs text-foreground/80">
@@ -855,18 +962,21 @@ export default function LeadsIndex({
                     >
                         <CaptureBlock tone="blue" title="Who is enquiring">
                             <Field
-                                label="Company"
+                                label="Company name"
                                 error={form.formState.errors.company?.message}
                             >
-                                <Input {...form.register('company')} />
+                                <Input required {...form.register('company')} />
                             </Field>
                             <Field
-                                label="Contact"
+                                label="Contact name"
                                 error={
                                     form.formState.errors.contact_name?.message
                                 }
                             >
-                                <Input {...form.register('contact_name')} />
+                                <Input
+                                    required
+                                    {...form.register('contact_name')}
+                                />
                             </Field>
                             <Field
                                 label="Email"
@@ -877,9 +987,45 @@ export default function LeadsIndex({
                             <Field label="Phone">
                                 <Input {...form.register('phone')} />
                             </Field>
-                            <Field label="City">
-                                <Input {...form.register('city')} />
-                            </Field>
+                            <ListedChoice
+                                label="City"
+                                kind="city"
+                                value={form.watch('city') ?? ''}
+                                allowEmpty
+                                emptyLabel="Select a city"
+                                options={lists.cities.map((city) => ({
+                                    value: city,
+                                    label: city,
+                                }))}
+                                onChange={(city) =>
+                                    form.setValue('city', city, {
+                                        shouldValidate: true,
+                                    })
+                                }
+                            />
+                            <ListedChoice
+                                label="Country"
+                                kind="country"
+                                value={form.watch('country') ?? 'India'}
+                                required
+                                options={[...lists.countries]
+                                    .sort((left, right) =>
+                                        left === 'India'
+                                            ? -1
+                                            : right === 'India'
+                                              ? 1
+                                              : left.localeCompare(right),
+                                    )
+                                    .map((country) => ({
+                                        value: country,
+                                        label: country,
+                                    }))}
+                                onChange={(country) =>
+                                    form.setValue('country', country, {
+                                        shouldValidate: true,
+                                    })
+                                }
+                            />
                             <Field
                                 label="Value"
                                 error={
@@ -892,20 +1038,19 @@ export default function LeadsIndex({
                                     {...form.register('estimated_value')}
                                 />
                             </Field>
-                            <Field label="Source">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('source')}
-                                >
-                                    {Object.entries(catalog.lead_sources).map(
-                                        ([key, label]) => (
-                                            <option key={key} value={key}>
-                                                {label}
-                                            </option>
-                                        ),
-                                    )}
-                                </select>
-                            </Field>
+                            <ListedChoice
+                                label="Lead source"
+                                kind="source"
+                                required
+                                value={form.watch('source')}
+                                error={form.formState.errors.source?.message}
+                                options={lists.sources}
+                                onChange={(source) =>
+                                    form.setValue('source', source, {
+                                        shouldValidate: true,
+                                    })
+                                }
+                            />
                             <Field label="Stage">
                                 <select
                                     className={controlClass}
@@ -949,12 +1094,25 @@ export default function LeadsIndex({
                                     {...form.register('request_category')}
                                 />
                             </Field>
-                            <Field label="Service">
-                                <Input
-                                    placeholder="BIS CRS, WPC ETA, EPR"
-                                    {...form.register('project_type')}
-                                />
-                            </Field>
+                            <ListedChoice
+                                label="Service"
+                                kind="service"
+                                value={form.watch('project_type') ?? ''}
+                                allowEmpty
+                                emptyLabel="Select a service"
+                                options={lists.services.map((service) => ({
+                                    value: service,
+                                    label: service,
+                                }))}
+                                error={
+                                    form.formState.errors.project_type?.message
+                                }
+                                onChange={(service) =>
+                                    form.setValue('project_type', service, {
+                                        shouldValidate: true,
+                                    })
+                                }
+                            />
                             <Field label="WhatsApp">
                                 <Input {...form.register('whatsapp')} />
                             </Field>
