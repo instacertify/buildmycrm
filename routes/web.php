@@ -65,6 +65,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
     Route::post('projects/{project}/tasks', [ProjectController::class, 'storeTask'])->name('projects.tasks.store');
     Route::post('projects/{project}/time', [ProjectController::class, 'storeTime'])->name('projects.time.store');
+    Route::post('projects/{project}/parts', [ProjectController::class, 'storePart'])->name('projects.parts.store');
+    Route::patch('project-parts/{part}', [ProjectController::class, 'updatePart'])->name('project-parts.update');
     Route::post('work-categories', [WorkCategoryController::class, 'store'])->name('work-categories.store');
     Route::patch('work-categories/{category}', [WorkCategoryController::class, 'update'])->name('work-categories.update');
     Route::patch('tasks/{task}', [ProjectController::class, 'updateTask'])->name('tasks.update');

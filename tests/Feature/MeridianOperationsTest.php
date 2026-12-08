@@ -1719,4 +1719,56 @@ class MeridianOperationsTest extends TestCase
 
         $this->assertSame('/customers/'.$customer->id, $href);
     }
+
+    public function test_a_client_project_holds_testing_certification_renewal_amc_and_other_work(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-991',
+            'legal_name' => 'Paperkite Toys Private Limited',
+            'brand_name' => 'Paperkite',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($director)->post(route('projects.store'), [
+            'customer_id' => $customer->id,
+            'name' => 'Toys BIS engagement',
+            'summary' => 'The work we do for Paperkite',
+            'status' => 'active',
+            'priority' => 'high',
+            'health' => 'on_track',
+            'owner_id' => $director->id,
+            'parts' => ['testing', 'certification', 'renewal', 'amc', 'other'],
+            'other_title' => 'Factory visit',
+        ])->assertRedirect();
+
+        $project = Project::query()->where('name', 'Toys BIS engagement')->firstOrFail();
+        $this->assertTrue($project->requires_renewal);
+        $this->assertSame(
+            ['testing', 'certification', 'renewal', 'amc', 'other'],
+            $project->parts()->orderBy('id')->pluck('kind')->all(),
+        );
+        $this->assertSame('Factory visit', $project->parts()->where('kind', 'other')->value('title'));
+
+        $amc = $project->parts()->where('kind', 'amc')->firstOrFail();
+        $this->actingAs($director)->patch(route('project-parts.update', $amc), [
+            'status' => 'doing',
+            'notes' => 'Annual visit',
+            'due_on' => '2027-01-15',
+        ])->assertRedirect();
+        $amc->refresh();
+        $this->assertSame('doing', $amc->status);
+        $this->assertSame('Annual visit', $amc->notes);
+        $this->assertSame('2027-01-15', $amc->due_on?->toDateString());
+
+        $this->actingAs($director)->post(route('projects.store'), [
+            'customer_id' => $customer->id,
+            'name' => 'Missing other name',
+            'status' => 'active',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $director->id,
+            'parts' => ['other'],
+        ])->assertSessionHasErrors('other_title');
+    }
 }
