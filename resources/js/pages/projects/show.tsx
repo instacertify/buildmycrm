@@ -80,6 +80,16 @@ type Project = {
         product: string;
         stage: string;
     }[];
+    document_requests?: {
+        id: number;
+        code: string;
+        title: string;
+        status: string;
+        share_url?: string | null;
+        certification?: { code: string; scheme: string } | null;
+        test_order?: { code: string } | null;
+        items: { id: number; received: boolean }[];
+    }[];
     parts?: {
         id: number;
         kind: string;
@@ -249,6 +259,15 @@ export default function ProjectShow({
                                 </Link>
                             </Button>
                         ) : null}
+                        {project.customer ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link
+                                    href={`/documents?customer=${project.customer.id}&project=${project.id}`}
+                                >
+                                    Request documents
+                                </Link>
+                            </Button>
+                        ) : null}
                         {project.customer && canTesting.write ? (
                             <Button
                                 asChild
@@ -282,6 +301,66 @@ export default function ProjectShow({
                 <div className="grid gap-4 lg:grid-cols-[1fr_310px]">
                     <div className="space-y-4">
                         <ClientWork project={project} canWrite={can.write} />
+                        <Panel className="p-4">
+                            <h2 className="text-sm font-semibold">
+                                Documents for this project
+                            </h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Sheets from a template stay on the customer and
+                                are used while this project is processed.
+                            </p>
+                            <div className="mt-3 grid gap-3">
+                                {(project.document_requests ?? []).length ===
+                                0 ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        No document sheet yet. Request one from
+                                        a template.
+                                    </p>
+                                ) : (
+                                    (project.document_requests ?? []).map(
+                                        (request) => {
+                                            const received =
+                                                request.items.filter(
+                                                    (item) => item.received,
+                                                ).length;
+
+                                            return (
+                                                <div
+                                                    key={request.id}
+                                                    className="rounded-xl border border-l-4 border-[#e6e8ec] border-l-[#00c2e0] p-3"
+                                                >
+                                                    <p className="text-sm font-medium">
+                                                        {request.title}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {request.code} ·{' '}
+                                                        {received} of{' '}
+                                                        {request.items.length}{' '}
+                                                        received
+                                                        {request.certification
+                                                            ? ` · ${request.certification.scheme}`
+                                                            : ''}
+                                                        {request.test_order
+                                                            ? ` · ${request.test_order.code}`
+                                                            : ''}
+                                                    </p>
+                                                    {request.share_url ? (
+                                                        <a
+                                                            href={
+                                                                request.share_url
+                                                            }
+                                                            className="mt-1 inline-block text-xs font-medium text-[#0c2340] underline"
+                                                        >
+                                                            Customer upload link
+                                                        </a>
+                                                    ) : null}
+                                                </div>
+                                            );
+                                        },
+                                    )
+                                )}
+                            </div>
+                        </Panel>
                         <Panel className="overflow-hidden">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-[#f7fbfd] px-4 py-3">
                                 <div className="flex items-center gap-3">

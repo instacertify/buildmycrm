@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Certification;
 use App\Models\DocumentRequest;
+use Illuminate\Support\Str;
 
 class ServiceDocuments
 {
@@ -18,12 +19,14 @@ class ServiceDocuments
         $service = trim($certification->scheme.' '.($certification->subtype ?? ''));
         $record = DocumentRequest::query()->create([
             'code' => Sequences::next('DR', DocumentRequest::class, 'code'),
+            'share_token' => Str::random(48),
             'customer_id' => $certification->customer_id,
             'project_id' => $certification->project_id,
             'certification_id' => $certification->id,
             'title' => $service.' documents · '.$certification->product,
-            'status' => 'draft',
+            'status' => 'sent',
             'category' => $service,
+            'shared_at' => now(),
             'notes' => 'This list belongs to '.$certification->code.' and stays on the customer.',
         ]);
 
