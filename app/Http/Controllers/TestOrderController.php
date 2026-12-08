@@ -87,6 +87,13 @@ class TestOrderController extends Controller
 
         abort_unless($offer instanceof LabPrice, 422, 'That laboratory does not test this standard.');
 
+        $data['lab_cost'] = $offer->price;
+        $due = $data['due_on'] ?? '';
+
+        if (! is_string($due) || $due === '') {
+            $data['due_on'] = today()->addDays((int) $offer->tat_days)->toDateString();
+        }
+
         if (! empty($data['project_id'])) {
             $project = Project::query()->find($data['project_id']);
             abort_unless($project instanceof Project && $project->customer_id === (int) $data['customer_id'], 422);

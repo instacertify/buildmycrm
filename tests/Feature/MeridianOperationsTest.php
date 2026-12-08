@@ -1751,4 +1751,78 @@ class MeridianOperationsTest extends TestCase
                 ->where('rates.0.percent', 25)
                 ->has('rates', 8));
     }
+
+    public function test_two_labs_can_share_a_standard_and_the_chosen_lab_is_assigned_to_the_customer(): void
+    {
+        Storage::fake('local');
+        $coordinator = User::factory()->create(['role' => 'lab_coordinator']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-987',
+            'legal_name' => 'Paperkite Toys Private Limited',
+            'brand_name' => 'Paperkite',
+            'status' => 'active',
+        ]);
+        $bharat = Lab::query()->create([
+            'name' => 'Bharat Test House',
+            'code' => 'BTH-9873',
+            'city' => 'Gurugram',
+            'active' => true,
+        ]);
+        $ohm = Lab::query()->create([
+            'name' => 'Ohm Lab',
+            'code' => 'OHM',
+            'city' => 'Noida',
+            'active' => true,
+        ]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 9873-1',
+            'title' => 'Safety of toys, mechanical and physical',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+            'summary' => 'Mechanical and physical safety of toys, part 1.',
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $ohm->id,
+            'standard_id' => $standard->id,
+            'price' => 29000,
+            'tat_days' => 15,
+            'accredited' => true,
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $bharat->id,
+            'standard_id' => $standard->id,
+            'price' => 31000,
+            'tat_days' => 10,
+            'accredited' => true,
+        ]);
+
+        $sheet = $this->actingAs($coordinator)->get(route('labs.standards.download', $standard));
+        $sheet->assertOk();
+        $this->assertStringStartsWith('%PDF', $sheet->getContent());
+
+        $this->actingAs($coordinator)->post(route('labs.standards.file', $standard), [
+            'file' => UploadedFile::fake()->create('is-9873-1.pdf', 12, 'application/pdf'),
+        ])->assertRedirect();
+        $standard->refresh();
+        $this->assertIsString($standard->file_path);
+        Storage::disk('local')->assertExists($standard->file_path);
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'lab_id' => $bharat->id,
+            'status' => 'intake',
+            'sample_condition' => 'pending',
+            'quoted_price' => 31000,
+            'lab_cost' => 1,
+            'owner_id' => $coordinator->id,
+        ])->assertRedirect();
+
+        $order = TestOrder::query()->firstOrFail();
+        $this->assertSame($customer->id, $order->customer_id);
+        $this->assertSame($bharat->id, $order->lab_id);
+        $this->assertSame($standard->id, $order->standard_id);
+        $this->assertSame('31000.00', $order->lab_cost);
+        $this->assertNotNull($order->due_on);
+    }
 }

@@ -85,7 +85,7 @@ const groups: { label: string; items: Item[] }[] = [
                 module: 'testing',
             },
             {
-                title: 'Labs & standards',
+                title: 'Lab library',
                 href: '/labs',
                 icon: Microscope,
                 module: 'labs',

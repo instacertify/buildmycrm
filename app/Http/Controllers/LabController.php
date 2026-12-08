@@ -6,11 +6,17 @@ use App\Http\Controllers\Concerns\AuthorizesModules;
 use App\Models\Lab;
 use App\Models\LabPrice;
 use App\Models\Standard;
+use App\Models\User;
 use App\Support\PriceBook;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class LabController extends Controller
 {
@@ -25,9 +31,55 @@ class LabController extends Controller
                 ->withCount(['prices', 'testOrders as open_tests_count' => fn ($query) => $query->whereNotIn('status', ['closed'])])
                 ->orderBy('name')
                 ->get(),
-            'standards' => Standard::query()->orderBy('code')->get(),
+            'standards' => Standard::query()->orderBy('family')->orderBy('code')->get()->map(fn (Standard $standard): array => [
+                'id' => $standard->id,
+                'code' => $standard->code,
+                'title' => $standard->title,
+                'family' => $standard->family,
+                'scheme' => $standard->scheme,
+                'summary' => $standard->summary,
+                'has_file' => is_string($standard->file_path) && $standard->file_path !== '',
+            ]),
             'offers' => PriceBook::offers(),
         ]);
+    }
+
+    public function download(Standard $standard): HttpResponse
+    {
+        $this->authorizeLibrary();
+        $name = Str::slug($standard->code).'.pdf';
+
+        if (is_string($standard->file_path) && $standard->file_path !== '' && Storage::disk('local')->exists($standard->file_path)) {
+            return Storage::disk('local')->download($standard->file_path, $name);
+        }
+
+        $standard->load(['prices.lab:id,name,city']);
+
+        return Pdf::loadView('pdf.standard', [
+            'standard' => $standard,
+            'firm' => config('meridian.firm'),
+        ])->setPaper('a4')->download($name);
+    }
+
+    public function storeFile(Request $request, Standard $standard): RedirectResponse
+    {
+        $this->authorizeModule('labs', true);
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:pdf', 'max:8192'],
+        ]);
+        $uploaded = $request->file('file');
+        abort_unless($uploaded instanceof UploadedFile, 422);
+
+        if (is_string($standard->file_path) && $standard->file_path !== '') {
+            Storage::disk('local')->delete($standard->file_path);
+        }
+
+        $path = $uploaded->storeAs('standards', $standard->id.'-'.Str::slug($standard->code).'.pdf', 'local');
+        abort_unless(is_string($path) && $path !== '', 500);
+        $standard->forceFill(['file_path' => $path])->save();
+        $this->toast($standard->code.' is ready to download.');
+
+        return back();
     }
 
     public function store(Request $request): RedirectResponse
@@ -75,5 +127,15 @@ class LabController extends Controller
         $this->toast('Price book updated.');
 
         return back();
+    }
+
+    private function authorizeLibrary(): void
+    {
+        $user = auth()->user();
+
+        abort_unless(
+            $user instanceof User && ($user->canModule('labs') || $user->canModule('testing')),
+            403,
+        );
     }
 }
