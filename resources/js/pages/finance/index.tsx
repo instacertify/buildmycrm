@@ -134,41 +134,41 @@ export default function FinanceIndex({
                     ) : null
                 }
             >
-                <div className="grid gap-3 md:grid-cols-4">
-                    <Panel className="p-4">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Panel className="flex h-full min-h-36 flex-col p-5">
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Outstanding
                         </p>
-                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
+                        <p className="mt-4 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {inr(summary.outstanding)}
                         </p>
                     </Panel>
-                    <Panel className="p-4">
+                    <Panel className="flex h-full min-h-36 flex-col p-5">
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Overdue invoices
                         </p>
-                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
+                        <p className="mt-4 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {summary.overdue}
                         </p>
                     </Panel>
-                    <Panel className="p-4">
+                    <Panel className="flex h-full min-h-36 flex-col p-5">
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Output GST
                         </p>
-                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
+                        <p className="mt-4 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {inr(summary.gst.output)}
                         </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <p className="mt-auto pt-3 text-sm leading-5 text-muted-foreground">
                             This month CGST {inr(summary.gst.cgst)} · SGST{' '}
                             {inr(summary.gst.sgst)} · IGST{' '}
                             {inr(summary.gst.igst)}
                         </p>
                     </Panel>
-                    <Panel className="p-4">
+                    <Panel className="flex h-full min-h-36 flex-col p-5">
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Collected this month
                         </p>
-                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
+                        <p className="mt-4 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {inr(summary.collected_month)}
                         </p>
                     </Panel>

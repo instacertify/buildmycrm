@@ -111,7 +111,7 @@ export default function CertificationsIndex({
                         </Button>
                     ))}
                 </div>
-                <div className="flex gap-3 overflow-x-auto pb-2">
+                <div className="flex gap-4 overflow-x-auto pb-3">
                     {Object.entries(stages).map(([stage, label]) => {
                         const tone = statusColor(stage);
                         const files = certifications.filter(
@@ -121,10 +121,10 @@ export default function CertificationsIndex({
                         return (
                             <div
                                 key={stage}
-                                className="flex w-76 shrink-0 flex-col rounded-xl border bg-white/70"
+                                className="flex w-96 shrink-0 flex-col rounded-xl border border-[#e6e8ec] bg-[#f7f8fa]"
                             >
                                 <div
-                                    className={`flex items-center justify-between rounded-t-xl px-3 py-2.5 ${tone.bg} ${tone.text}`}
+                                    className={`flex items-center justify-between gap-3 rounded-t-xl px-4 py-3 ${tone.bg} ${tone.text}`}
                                 >
                                     <span className="text-xs font-bold tracking-wide uppercase">
                                         {label}
@@ -133,11 +133,11 @@ export default function CertificationsIndex({
                                         {files.length}
                                     </span>
                                 </div>
-                                <div className="space-y-2 p-2.5">
+                                <div className="space-y-3 p-3">
                                     {files.map((file) => (
                                         <Panel
                                             key={file.id}
-                                            className="p-3"
+                                            className="space-y-2 p-4"
                                             style={{
                                                 borderLeftWidth: '3px',
                                                 borderLeftColor: tone.hex,

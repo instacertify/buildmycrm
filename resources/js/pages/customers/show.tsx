@@ -401,7 +401,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                 <p className="mb-2 text-sm font-semibold">
                                     What is on this customer
                                 </p>
-                                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                                     {customer.test_orders.map((order) => (
                                         <ColorTile
                                             key={`test-${order.id}`}

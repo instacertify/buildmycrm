@@ -212,7 +212,7 @@ export default function ProjectsIndex({
                         hint="Ready for renewals & billing"
                         accent="#00c875"
                     />
-                    <Panel className="flex flex-col justify-between p-4">
+                    <Panel className="flex h-full min-h-36 flex-col justify-between p-5">
                         <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
                             Health overview
                         </p>
@@ -356,21 +356,23 @@ export default function ProjectsIndex({
                 />
 
                 {view === 'kanban' ? (
-                    <div className="flex gap-3 overflow-x-auto pb-2">
+                    <div className="flex gap-4 overflow-x-auto pb-3">
                         {Object.entries(catalog.project_statuses).map(
                             ([status, label]) => {
                                 const rows = filtered.filter(
                                     (project) => project.status === status,
                                 );
-                                if (rows.length === 0) return null;
+                                if (rows.length === 0) {
+                                    return null;
+                                }
                                 const tone = statusColor(status);
                                 return (
                                     <div
                                         key={status}
-                                        className="flex w-76 shrink-0 flex-col rounded-xl border bg-white/70"
+                                        className="flex w-96 shrink-0 flex-col rounded-xl border border-[#e6e8ec] bg-[#f7f8fa]"
                                     >
                                         <div
-                                            className={`flex items-center justify-between rounded-t-xl px-3 py-2.5 ${tone.bg} ${tone.text}`}
+                                            className={`flex items-center justify-between gap-3 rounded-t-xl px-4 py-3 ${tone.bg} ${tone.text}`}
                                         >
                                             <span className="text-xs font-bold tracking-wide uppercase">
                                                 {label}
@@ -379,11 +381,11 @@ export default function ProjectsIndex({
                                                 {rows.length}
                                             </span>
                                         </div>
-                                        <div className="space-y-2.5 p-2.5">
+                                        <div className="space-y-3 p-3">
                                             {rows.map((project) => (
                                                 <div
                                                     key={project.id}
-                                                    className="space-y-2 rounded-lg border bg-white p-3 shadow-xs"
+                                                    className="space-y-3 rounded-xl border border-[#e6e8ec] bg-white p-4 shadow-[0_1px_2px_rgba(12,35,64,0.04)]"
                                                     style={{
                                                         borderLeftWidth: '3px',
                                                         borderLeftColor:
@@ -422,7 +424,6 @@ export default function ProjectsIndex({
                                                             disabled={
                                                                 !can.write
                                                             }
-                                                            className="h-7 min-w-[90px]"
                                                             onChange={(
                                                                 priority,
                                                             ) =>
@@ -444,7 +445,6 @@ export default function ProjectsIndex({
                                                             disabled={
                                                                 !can.write
                                                             }
-                                                            className="h-7 min-w-[90px]"
                                                             onChange={(
                                                                 health,
                                                             ) =>
