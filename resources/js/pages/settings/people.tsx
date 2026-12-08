@@ -1,6 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 import Heading from '@/components/heading';
+import { SearchField, SearchSelect } from '@/components/meridian/search-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -189,22 +190,17 @@ export default function PeopleSettings({
                         </div>
                         <div className="grid gap-1.5">
                             <Label htmlFor="person-role">Role</Label>
-                            <select
-                                id="person-role"
-                                className="h-9 rounded-md border bg-white px-3 text-sm"
+                            <SearchSelect
+                                placeholder="Search roles"
                                 value={role}
-                                onChange={(event) =>
-                                    changeRole(event.target.value)
-                                }
-                            >
-                                {Object.entries(catalog.roles).map(
-                                    ([value, label]) => (
-                                        <option key={value} value={value}>
-                                            {label}
-                                        </option>
-                                    ),
+                                options={Object.entries(catalog.roles).map(
+                                    ([value, label]) => ({
+                                        value,
+                                        label,
+                                    }),
                                 )}
-                            </select>
+                                onChange={changeRole}
+                            />
                         </div>
                         <div className="grid gap-1.5">
                             <Label htmlFor="person-title">Title</Label>
@@ -217,27 +213,25 @@ export default function PeopleSettings({
                         </div>
                         <div className="grid gap-1.5 sm:col-span-2">
                             <Label htmlFor="person-manager">Reports to</Label>
-                            <select
-                                id="person-manager"
-                                name="manager_id"
+                            <SearchField
                                 key={`manager-${editing?.id ?? 'new'}`}
-                                defaultValue={editing?.manager_id ?? ''}
-                                className="h-9 rounded-md border bg-white px-3 text-sm"
-                            >
-                                <option value="">No manager</option>
-                                {people
+                                name="manager_id"
+                                placeholder="Search people"
+                                emptyLabel="No manager"
+                                defaultValue={
+                                    editing?.manager_id
+                                        ? String(editing.manager_id)
+                                        : ''
+                                }
+                                options={people
                                     .filter(
                                         (person) => person.id !== editing?.id,
                                     )
-                                    .map((person) => (
-                                        <option
-                                            key={person.id}
-                                            value={person.id}
-                                        >
-                                            {person.name}
-                                        </option>
-                                    ))}
-                            </select>
+                                    .map((person) => ({
+                                        value: String(person.id),
+                                        label: person.name,
+                                    }))}
+                            />
                         </div>
                     </div>
                     <div className="overflow-x-auto rounded-xl border">

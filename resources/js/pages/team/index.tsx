@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { SearchField } from '@/components/meridian/search-select';
 import { Page, Panel, StatusPill } from '@/components/meridian/ui';
-import { controlClass, labelOf } from '@/lib/crm';
+import { labelOf } from '@/lib/crm';
 
 type Item = {
     id: number;
@@ -128,42 +129,36 @@ export default function TeamIndex({ people }: { people: Person[] }) {
                                         });
                                     }}
                                 >
-                                    <select
+                                    <SearchField
                                         name="role"
+                                        placeholder="Search roles"
                                         defaultValue={person.role}
-                                        className={controlClass}
-                                    >
-                                        {Object.entries(catalog.roles).map(
-                                            ([value, label]) => (
-                                                <option
-                                                    key={value}
-                                                    value={value}
-                                                >
-                                                    {label}
-                                                </option>
-                                            ),
-                                        )}
-                                    </select>
-                                    <select
+                                        options={Object.entries(
+                                            catalog.roles,
+                                        ).map(([value, label]) => ({
+                                            value,
+                                            label,
+                                        }))}
+                                    />
+                                    <SearchField
                                         name="manager_id"
-                                        defaultValue={person.manager_id ?? ''}
-                                        className={controlClass}
-                                    >
-                                        <option value="">No manager</option>
-                                        {people
+                                        placeholder="Search people"
+                                        emptyLabel="No manager"
+                                        defaultValue={
+                                            person.manager_id
+                                                ? String(person.manager_id)
+                                                : ''
+                                        }
+                                        options={people
                                             .filter(
                                                 (other) =>
                                                     other.id !== person.id,
                                             )
-                                            .map((other) => (
-                                                <option
-                                                    key={other.id}
-                                                    value={other.id}
-                                                >
-                                                    {other.name}
-                                                </option>
-                                            ))}
-                                    </select>
+                                            .map((other) => ({
+                                                value: String(other.id),
+                                                label: other.name,
+                                            }))}
+                                    />
                                     <button
                                         type="submit"
                                         className="rounded-md bg-[#225175] px-3 py-2 text-xs font-semibold text-white sm:col-span-2"

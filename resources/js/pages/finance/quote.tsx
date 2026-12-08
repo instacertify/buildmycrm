@@ -15,6 +15,7 @@ import { useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { StatusCell } from '@/components/meridian/board-ui';
 import { Letterhead } from '@/components/meridian/letterhead';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -120,6 +121,85 @@ const DESTINATIONS = [
     'Payable Directly to Government',
     'Payable to Laboratory',
 ] as const;
+
+const QUOTE_FOR = [
+    {
+        key: 'testing',
+        label: 'Testing',
+        hint: 'Laboratory work and a report',
+        groups: [
+            {
+                title: 'Safety',
+                items: [
+                    'Product safety',
+                    'Toy safety',
+                    'Appliance safety',
+                    'IT equipment',
+                ],
+            },
+            {
+                title: 'Wireless and chemical',
+                items: ['EMC and ESD', 'RoHS', 'RF test'],
+            },
+        ],
+    },
+    {
+        key: 'consulting',
+        label: 'Consulting',
+        hint: 'Certification and filings',
+        groups: [
+            {
+                title: 'BIS',
+                items: ['BIS CRS', 'BIS ISI', 'BIS Registration'],
+            },
+            {
+                title: 'Trade and wireless',
+                items: ['WPC ETA', 'LMPC'],
+            },
+            {
+                title: 'Environment',
+                items: ['EPR Plastic', 'EPR E-waste'],
+            },
+        ],
+    },
+    {
+        key: 'renewal',
+        label: 'Renewal',
+        hint: 'A granted file that comes due again',
+        groups: [
+            {
+                title: 'Certificate',
+                items: ['BIS renewal', 'WPC renewal', 'LMPC renewal'],
+            },
+            {
+                title: 'Annual',
+                items: ['EPR annual return', 'Surveillance'],
+            },
+        ],
+    },
+    {
+        key: 'other',
+        label: 'Something else',
+        hint: 'Name the work',
+        groups: [],
+    },
+] as const;
+
+function quotePurpose(
+    service: string,
+): (typeof QUOTE_FOR)[number]['key'] | null {
+    const value = service.trim().toLowerCase();
+
+    if (value === '') {
+        return null;
+    }
+
+    if (value === 'testing' || value === 'consulting' || value === 'renewal') {
+        return value;
+    }
+
+    return 'other';
+}
 
 const PROPOSAL_SECTIONS: { key: string; label: string; hint: string }[] = [
     {
@@ -734,32 +814,26 @@ export default function QuotePage({
                                 placeholder="Search 53 formats (BIS, WPC, EPR, BEE...)"
                                 aria-label="Search quotation formats"
                             />
-                            <select
-                                className={controlClass}
-                                aria-label="Select quotation format"
-                                value={values.quotation_template_id ?? ''}
-                                onChange={(event) => {
+                            <SearchSelect
+                                placeholder={`Search ${matchingTemplates.length} formats`}
+                                emptyLabel="Select a format"
+                                value={String(
+                                    values.quotation_template_id ?? '',
+                                )}
+                                options={matchingTemplates.map((item) => ({
+                                    value: String(item.id),
+                                    label: item.name,
+                                    hint: `${item.kind}${item.timeline ? ` · ${item.timeline}` : ''}`,
+                                }))}
+                                onChange={(next) => {
                                     const chosen = templates.find(
-                                        (item) =>
-                                            String(item.id) ===
-                                            event.target.value,
+                                        (item) => String(item.id) === next,
                                     );
-                                    if (chosen) applyFormat(chosen);
+                                    if (chosen) {
+                                        applyFormat(chosen);
+                                    }
                                 }}
-                            >
-                                <option value="">
-                                    Select a format ({matchingTemplates.length}{' '}
-                                    available)
-                                </option>
-                                {matchingTemplates.map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                        [{item.kind.toUpperCase()}] {item.name}
-                                        {item.timeline
-                                            ? ` · ${item.timeline}`
-                                            : ''}
-                                    </option>
-                                ))}
-                            </select>
+                            />
                         </div>
                     </Panel>
                 ) : null}
@@ -785,6 +859,149 @@ export default function QuotePage({
                         className="m-0 min-w-0 space-y-4 border-0 p-0"
                         disabled={locked}
                     >
+                        <Panel className="space-y-4 p-4">
+                            <div>
+                                <p className="text-sm font-semibold">
+                                    What is this quote for?
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    Choose the section first. The subgroups
+                                    under it are the usual work for that
+                                    section.
+                                </p>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                {QUOTE_FOR.map((item) => {
+                                    const selected =
+                                        quotePurpose(
+                                            values.service_name ?? '',
+                                        ) === item.key;
+
+                                    return (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            aria-pressed={selected}
+                                            onClick={() => {
+                                                form.setValue(
+                                                    'service_name',
+                                                    item.key === 'other'
+                                                        ? values.service_name &&
+                                                          quotePurpose(
+                                                              values.service_name,
+                                                          ) === 'other'
+                                                            ? values.service_name
+                                                            : ''
+                                                        : item.label,
+                                                );
+                                                form.setValue(
+                                                    'certification_type',
+                                                    '',
+                                                );
+                                            }}
+                                            className={`rounded-xl border px-3 py-3 text-left ${selected ? 'border-[#0c2340] bg-[#f4f6f8]' : 'border-[#e6e8ec] bg-white'}`}
+                                        >
+                                            <span className="block text-sm font-semibold">
+                                                {item.label}
+                                            </span>
+                                            <span className="mt-1 block text-xs text-muted-foreground">
+                                                {item.hint}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {quotePurpose(values.service_name ?? '') ===
+                            'other' ? (
+                                <Field label="Name this work">
+                                    <Input
+                                        value={values.service_name ?? ''}
+                                        placeholder="Factory audit, training, or another engagement"
+                                        onChange={(event) =>
+                                            form.setValue(
+                                                'service_name',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                            ) : quotePurpose(values.service_name ?? '') ? (
+                                <div className="grid gap-4 md:grid-cols-3">
+                                    {QUOTE_FOR.find(
+                                        (item) =>
+                                            item.key ===
+                                            quotePurpose(
+                                                values.service_name ?? '',
+                                            ),
+                                    )?.groups.map((group) => (
+                                        <div key={group.title}>
+                                            <p className="text-[11px] font-semibold tracking-[0.12em] text-[#676879] uppercase">
+                                                {group.title}
+                                            </p>
+                                            <div className="mt-2 grid gap-2">
+                                                {group.items.map((item) => {
+                                                    const selected =
+                                                        values.certification_type ===
+                                                        item;
+
+                                                    return (
+                                                        <button
+                                                            key={item}
+                                                            type="button"
+                                                            aria-pressed={
+                                                                selected
+                                                            }
+                                                            onClick={() => {
+                                                                form.setValue(
+                                                                    'certification_type',
+                                                                    item,
+                                                                );
+                                                                if (
+                                                                    !values.service_name
+                                                                ) {
+                                                                    const section =
+                                                                        QUOTE_FOR.find(
+                                                                            (
+                                                                                entry,
+                                                                            ) =>
+                                                                                entry.key ===
+                                                                                quotePurpose(
+                                                                                    values.service_name ??
+                                                                                        '',
+                                                                                ),
+                                                                        );
+                                                                    if (
+                                                                        section
+                                                                    ) {
+                                                                        form.setValue(
+                                                                            'service_name',
+                                                                            section.label,
+                                                                        );
+                                                                    }
+                                                                }
+                                                                if (
+                                                                    !values.subject ||
+                                                                    values.subject ===
+                                                                        values.certification_type
+                                                                ) {
+                                                                    form.setValue(
+                                                                        'subject',
+                                                                        item,
+                                                                    );
+                                                                }
+                                                            }}
+                                                            className={`rounded-lg border px-3 py-2 text-left text-sm ${selected ? 'border-[#0c2340] bg-white font-semibold' : 'border-[#e6e8ec] bg-white'}`}
+                                                        >
+                                                            {item}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : null}
+                        </Panel>
                         <div className="flex flex-wrap gap-2 rounded-xl border bg-white p-1.5">
                             {(
                                 [
@@ -877,27 +1094,49 @@ export default function QuotePage({
                                                 ?.message
                                         }
                                     >
-                                        <select
-                                            className={controlClass}
-                                            {...form.register('customer_id')}
-                                        >
-                                            {customers.map((item) => (
-                                                <option
-                                                    key={item.id}
-                                                    value={item.id}
-                                                >
-                                                    {item.brand_name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                        <SearchSelect
+                                            searchUrl="/customers/lookup"
+                                            placeholder="Search the customer record"
+                                            value={fieldValue(
+                                                values.customer_id,
+                                            )}
+                                            options={
+                                                customer
+                                                    ? [
+                                                          {
+                                                              value: String(
+                                                                  customer.id,
+                                                              ),
+                                                              label: customer.brand_name,
+                                                              hint: [
+                                                                  customer.legal_name,
+                                                                  customer.city,
+                                                              ]
+                                                                  .filter(
+                                                                      Boolean,
+                                                                  )
+                                                                  .join(' · '),
+                                                          },
+                                                      ]
+                                                    : []
+                                            }
+                                            onChange={(next) =>
+                                                form.setValue(
+                                                    'customer_id',
+                                                    next,
+                                                    { shouldValidate: true },
+                                                )
+                                            }
+                                        />
                                     </Field>
                                     <Field label="Project">
-                                        <select
-                                            className={controlClass}
-                                            {...form.register('project_id')}
-                                        >
-                                            <option value="">None</option>
-                                            {projects
+                                        <SearchSelect
+                                            placeholder="Search this customer's projects"
+                                            emptyLabel="None"
+                                            value={String(
+                                                values.project_id ?? '',
+                                            )}
+                                            options={projects
                                                 .filter(
                                                     (project) =>
                                                         project.customer_id ===
@@ -905,16 +1144,17 @@ export default function QuotePage({
                                                             values.customer_id,
                                                         ),
                                                 )
-                                                .map((project) => (
-                                                    <option
-                                                        key={project.id}
-                                                        value={project.id}
-                                                    >
-                                                        {project.code} ·{' '}
-                                                        {project.name}
-                                                    </option>
-                                                ))}
-                                        </select>
+                                                .map((project) => ({
+                                                    value: String(project.id),
+                                                    label: `${project.code} · ${project.name}`,
+                                                }))}
+                                            onChange={(next) =>
+                                                form.setValue(
+                                                    'project_id',
+                                                    next,
+                                                )
+                                            }
+                                        />
                                     </Field>
                                     <Field
                                         label="Subject"
@@ -926,22 +1166,25 @@ export default function QuotePage({
                                         <Input {...form.register('subject')} />
                                     </Field>
                                     <Field label="Category of work">
-                                        <select
-                                            className={controlClass}
-                                            {...form.register(
-                                                'work_category_id',
+                                        <SearchSelect
+                                            placeholder="Search categories"
+                                            emptyLabel="None"
+                                            value={String(
+                                                values.work_category_id ?? '',
                                             )}
-                                        >
-                                            <option value="">None</option>
-                                            {categories.map((category) => (
-                                                <option
-                                                    key={category.id}
-                                                    value={category.id}
-                                                >
-                                                    {category.name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            options={categories.map(
+                                                (category) => ({
+                                                    value: String(category.id),
+                                                    label: category.name,
+                                                }),
+                                            )}
+                                            onChange={(next) =>
+                                                form.setValue(
+                                                    'work_category_id',
+                                                    next,
+                                                )
+                                            }
+                                        />
                                     </Field>
                                     <Field label="Certification / Service type">
                                         <Input
@@ -958,18 +1201,19 @@ export default function QuotePage({
                                         />
                                     </Field>
                                     <Field label="Currency">
-                                        <select
-                                            className={controlClass}
-                                            {...form.register('currency')}
-                                        >
-                                            {Object.entries(
+                                        <SearchSelect
+                                            placeholder="Search currencies"
+                                            value={values.currency ?? 'INR'}
+                                            options={Object.entries(
                                                 exchange.currencies,
-                                            ).map(([code, currency]) => (
-                                                <option key={code} value={code}>
-                                                    {code} · {currency.label}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            ).map(([code, currency]) => ({
+                                                value: code,
+                                                label: `${code} · ${currency.label}`,
+                                            }))}
+                                            onChange={(next) =>
+                                                form.setValue('currency', next)
+                                            }
+                                        />
                                     </Field>
                                     {quoteCurrency !== 'INR' ? (
                                         <p className="text-xs text-[#8a6a00] sm:col-span-2">
@@ -979,18 +1223,19 @@ export default function QuotePage({
                                         </p>
                                     ) : null}
                                     <Field label="Status">
-                                        <select
-                                            className={controlClass}
-                                            {...form.register('status')}
-                                        >
-                                            {Object.entries(
+                                        <SearchSelect
+                                            placeholder="Search status"
+                                            value={values.status ?? 'draft'}
+                                            options={Object.entries(
                                                 catalog.quote_statuses,
-                                            ).map(([key, label]) => (
-                                                <option key={key} value={key}>
-                                                    {label}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            ).map(([key, label]) => ({
+                                                value: key,
+                                                label,
+                                            }))}
+                                            onChange={(next) =>
+                                                form.setValue('status', next)
+                                            }
+                                        />
                                     </Field>
                                     <div className="grid grid-cols-2 gap-2">
                                         <Field label="Issued">
@@ -1078,47 +1323,65 @@ export default function QuotePage({
                                             </div>
                                             <div className="sm:col-span-2 lg:col-span-3">
                                                 <Field label="Fee destination">
-                                                    <select
-                                                        className={controlClass}
-                                                        {...form.register(
-                                                            `items.${index}.destination`,
+                                                    <SearchSelect
+                                                        placeholder="Search destination"
+                                                        value={
+                                                            values.items?.[
+                                                                index
+                                                            ]?.destination ??
+                                                            'Payable to Instacertify'
+                                                        }
+                                                        options={DESTINATIONS.map(
+                                                            (dest) => ({
+                                                                value: dest,
+                                                                label: dest,
+                                                            }),
                                                         )}
-                                                    >
-                                                        {DESTINATIONS.map(
-                                                            (dest) => (
-                                                                <option
-                                                                    key={dest}
-                                                                    value={dest}
-                                                                >
-                                                                    {dest}
-                                                                </option>
-                                                            ),
-                                                        )}
-                                                    </select>
+                                                        onChange={(next) =>
+                                                            form.setValue(
+                                                                `items.${index}.destination`,
+                                                                next,
+                                                            )
+                                                        }
+                                                    />
                                                 </Field>
                                             </div>
                                             <div className="lg:col-span-2">
                                                 <Field label="Standard (Price book)">
-                                                    <select
-                                                        className={controlClass}
-                                                        {...form.register(
-                                                            `items.${index}.standard_id`,
+                                                    <SearchSelect
+                                                        placeholder="Search standards"
+                                                        emptyLabel="Custom / Consultancy"
+                                                        value={String(
+                                                            values.items?.[
+                                                                index
+                                                            ]?.standard_id ??
+                                                                '',
                                                         )}
-                                                        onChange={(event) => {
+                                                        options={standards.map(
+                                                            (offer) => ({
+                                                                value: String(
+                                                                    offer.standard_id,
+                                                                ),
+                                                                label:
+                                                                    offer.standard_code ??
+                                                                    'Standard',
+                                                                hint:
+                                                                    offer.standard_title ??
+                                                                    '',
+                                                            }),
+                                                        )}
+                                                        onChange={(next) => {
                                                             const offer =
                                                                 offers.find(
                                                                     (item) =>
                                                                         item.standard_id ===
                                                                         Number(
-                                                                            event
-                                                                                .target
-                                                                                .value,
+                                                                            next,
                                                                         ),
                                                                 );
                                                             form.setValue(
                                                                 `items.${index}.standard_id`,
-                                                                event.target
-                                                                    .value,
+                                                                next,
                                                             );
                                                             if (offer) {
                                                                 form.setValue(
@@ -1155,51 +1418,44 @@ export default function QuotePage({
                                                                 }
                                                             }
                                                         }}
-                                                    >
-                                                        <option value="">
-                                                            Custom / Consultancy
-                                                        </option>
-                                                        {standards.map(
-                                                            (offer) => (
-                                                                <option
-                                                                    key={
-                                                                        offer.standard_id
-                                                                    }
-                                                                    value={
-                                                                        offer.standard_id
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        offer.standard_code
-                                                                    }
-                                                                </option>
-                                                            ),
-                                                        )}
-                                                    </select>
+                                                    />
                                                 </Field>
                                             </div>
                                             <div className="lg:col-span-2">
                                                 <Field label="Laboratory">
-                                                    <select
-                                                        className={controlClass}
-                                                        {...form.register(
-                                                            `items.${index}.lab_id`,
+                                                    <SearchSelect
+                                                        placeholder="Search laboratories"
+                                                        emptyLabel="No laboratory"
+                                                        value={String(
+                                                            values.items?.[
+                                                                index
+                                                            ]?.lab_id ?? '',
                                                         )}
-                                                        onChange={(event) => {
+                                                        options={choices.map(
+                                                            (offer) => ({
+                                                                value: String(
+                                                                    offer.lab_id,
+                                                                ),
+                                                                label:
+                                                                    offer.lab_name ??
+                                                                    'Laboratory',
+                                                                hint: inr(
+                                                                    offer.price,
+                                                                ),
+                                                            }),
+                                                        )}
+                                                        onChange={(next) => {
                                                             const offer =
                                                                 choices.find(
                                                                     (item) =>
                                                                         item.lab_id ===
                                                                         Number(
-                                                                            event
-                                                                                .target
-                                                                                .value,
+                                                                            next,
                                                                         ),
                                                                 );
                                                             form.setValue(
                                                                 `items.${index}.lab_id`,
-                                                                event.target
-                                                                    .value,
+                                                                next,
                                                             );
                                                             if (offer) {
                                                                 form.setValue(
@@ -1212,31 +1468,7 @@ export default function QuotePage({
                                                                 );
                                                             }
                                                         }}
-                                                    >
-                                                        <option value="">
-                                                            —
-                                                        </option>
-                                                        {choices.map(
-                                                            (offer) => (
-                                                                <option
-                                                                    key={
-                                                                        offer.id
-                                                                    }
-                                                                    value={
-                                                                        offer.lab_id
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        offer.lab_name
-                                                                    }{' '}
-                                                                    ·{' '}
-                                                                    {inr(
-                                                                        offer.price,
-                                                                    )}
-                                                                </option>
-                                                            ),
-                                                        )}
-                                                    </select>
+                                                    />
                                                 </Field>
                                             </div>
                                             <Field label="Qty">

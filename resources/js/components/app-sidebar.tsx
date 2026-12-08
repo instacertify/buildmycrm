@@ -5,7 +5,6 @@ import {
     BookOpen,
     Building2,
     CalendarDays,
-    FilePlus2,
     Files,
     FileText,
     FlaskConical,
@@ -125,13 +124,6 @@ const groups: { label: string; items: Item[] }[] = [
                 href: '/quotations',
                 icon: FileText,
                 module: 'finance',
-            },
-            {
-                title: 'New quotation',
-                href: '/finance/quotations/create',
-                icon: FilePlus2,
-                module: 'finance',
-                write: true,
             },
             {
                 title: 'Finance',

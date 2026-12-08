@@ -1933,4 +1933,22 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('31000.00', $order->lab_cost);
         $this->assertNotNull($order->due_on);
     }
+
+    public function test_customer_lookup_searches_the_customer_record(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        Customer::query()->create([
+            'code' => 'CUS-26-880',
+            'legal_name' => 'Harbour Alignment Private Limited',
+            'brand_name' => 'Harbour Alignment',
+            'city' => 'Pune',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($director)
+            ->getJson(route('customers.lookup', ['q' => 'Harbour']))
+            ->assertOk()
+            ->assertJsonPath('options.0.label', 'Harbour Alignment')
+            ->assertJsonPath('options.0.hint', 'CUS-26-880 · Harbour Alignment Private Limited · Pune');
+    }
 }
