@@ -139,7 +139,7 @@ export default function FinanceIndex({
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Outstanding
                         </p>
-                        <p className="mt-2 font-mono text-2xl">
+                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {inr(summary.outstanding)}
                         </p>
                     </Panel>
@@ -147,7 +147,7 @@ export default function FinanceIndex({
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Overdue invoices
                         </p>
-                        <p className="mt-2 font-mono text-2xl">
+                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {summary.overdue}
                         </p>
                     </Panel>
@@ -155,7 +155,7 @@ export default function FinanceIndex({
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Output GST
                         </p>
-                        <p className="mt-2 font-mono text-2xl">
+                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {inr(summary.gst.output)}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
@@ -168,7 +168,7 @@ export default function FinanceIndex({
                         <p className="text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
                             Collected this month
                         </p>
-                        <p className="mt-2 font-mono text-2xl">
+                        <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
                             {inr(summary.collected_month)}
                         </p>
                     </Panel>

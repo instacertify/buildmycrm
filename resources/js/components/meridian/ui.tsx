@@ -18,7 +18,7 @@ export function StatusPill({
     return (
         <span
             className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+                'inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] leading-4 font-medium',
                 solid
                     ? cn(color.bg, color.text)
                     : cn(color.softBg, color.softText),
@@ -144,7 +144,7 @@ export function Metric({
                     />
                 ) : null}
             </div>
-            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums">
+            <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
                 {value}
             </p>
             {hint ? (
