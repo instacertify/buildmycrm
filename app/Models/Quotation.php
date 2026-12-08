@@ -43,6 +43,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $shared_at
  * @property Carbon|null $decided_at
  * @property string|null $decision_note
+ * @property string|null $zoho_estimate_id
+ * @property string|null $zoho_estimate_number
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -54,6 +56,7 @@ class Quotation extends Model
         'place_of_supply', 'gst_code', 'supply_kind',
         'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',
         'share_token', 'shared_at', 'decided_at', 'decision_note',
+        'zoho_estimate_id', 'zoho_estimate_number',
     ];
 
     /**

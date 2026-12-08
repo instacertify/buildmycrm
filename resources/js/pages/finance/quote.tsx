@@ -72,6 +72,7 @@ type Quote = {
     owner?: { name: string } | null;
     project?: { id: number; code: string; name: string } | null;
     lead?: { id: number; company: string; stage: string } | null;
+    zoho_estimate_number?: string | null;
 };
 
 type LibraryTemplate = {
@@ -525,6 +526,36 @@ export default function QuotePage({
                                     }
                                 >
                                     File in drive
+                                </Button>
+                            ) : null}
+                            {can.write ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        router.post(
+                                            `/finance/quotations/${quotation.id}/zoho`,
+                                        )
+                                    }
+                                >
+                                    {quotation.zoho_estimate_number
+                                        ? `In Zoho ${quotation.zoho_estimate_number}`
+                                        : 'Send to Zoho Books'}
+                                </Button>
+                            ) : null}
+                            {can.write ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        router.post(
+                                            `/finance/quotations/${quotation.id}/proforma`,
+                                        )
+                                    }
+                                >
+                                    Proforma invoice
                                 </Button>
                             ) : null}
                             {can.write ? (

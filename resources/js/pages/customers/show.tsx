@@ -14,7 +14,13 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { StatusCell } from '@/components/meridian/board-ui';
-import { Metric, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import {
+    ColorTile,
+    Metric,
+    Page,
+    Panel,
+    StatusPill,
+} from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
@@ -64,7 +70,7 @@ type Customer = {
         status: string;
         quoted_price: string;
         report_on: string | null;
-        standard?: { code: string } | null;
+        standard?: { code: string; title?: string } | null;
         lab?: { name: string } | null;
     }[];
     samples: {
@@ -382,6 +388,57 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                 {tab === 'overview' ? (
                     <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
                         <div className="space-y-4">
+                            <div>
+                                <p className="mb-2 text-sm font-semibold">
+                                    What is on this customer
+                                </p>
+                                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                    {customer.test_orders.map((order) => (
+                                        <ColorTile
+                                            key={`test-${order.id}`}
+                                            href="/testing"
+                                            tone={order.status}
+                                            kicker={order.code}
+                                            title={
+                                                order.standard?.code ?? 'Test'
+                                            }
+                                            meta={`${labelOf(catalog.test_statuses, order.status)}${order.lab ? ` · ${order.lab.name}` : ''}`}
+                                        />
+                                    ))}
+                                    {customer.certifications.map((file) => (
+                                        <ColorTile
+                                            key={`cert-${file.id}`}
+                                            href={`/certifications/${file.id}`}
+                                            tone={file.stage}
+                                            kicker={file.code}
+                                            title={file.product}
+                                            meta={`${file.scheme} · ${labelOf(catalog.cert_schemes?.[file.scheme]?.stages ?? {}, file.stage)}`}
+                                        />
+                                    ))}
+                                    {customer.samples.map((sample) => (
+                                        <ColorTile
+                                            key={`sample-${sample.id}`}
+                                            href="/samples"
+                                            tone={sample.status}
+                                            kicker={sample.code}
+                                            title={sample.description}
+                                            meta={labelOf(
+                                                catalog.sample_statuses,
+                                                sample.status,
+                                            )}
+                                        />
+                                    ))}
+                                </div>
+                                {customer.test_orders.length +
+                                    customer.certifications.length +
+                                    customer.samples.length ===
+                                0 ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        No test, certification, or sample is on
+                                        this customer yet.
+                                    </p>
+                                ) : null}
+                            </div>
                             <div className="grid gap-4 md:grid-cols-2">
                                 <WorkList
                                     title="Quotations"

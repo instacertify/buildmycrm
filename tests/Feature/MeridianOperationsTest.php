@@ -30,6 +30,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -1190,5 +1191,142 @@ class MeridianOperationsTest extends TestCase
                 ->component('customers/show')
                 ->has('customer.samples', 1)
                 ->has('customer.document_requests.0.items', 2));
+    }
+
+    public function test_a_test_request_prints_a_trf_barcode_and_collects_product_details(): void
+    {
+        $coordinator = User::factory()->create(['role' => 'lab_coordinator']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-430',
+            'legal_name' => 'Trace Labs Private Limited',
+            'brand_name' => 'Trace Labs',
+            'status' => 'active',
+        ]);
+        $lab = Lab::query()->create(['name' => 'North Lab', 'code' => 'NLB', 'city' => 'Noida', 'active' => true]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 13252',
+            'title' => 'IT equipment',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 12000,
+            'tat_days' => 12,
+        ]);
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'lab_id' => $lab->id,
+            'status' => 'intake',
+            'sample_condition' => 'pending',
+            'quoted_price' => 15000,
+            'lab_cost' => 12000,
+            'owner_id' => $coordinator->id,
+            'print_labels' => true,
+        ])->assertRedirect();
+
+        $order = TestOrder::query()->where('customer_id', $customer->id)->firstOrFail();
+        $sample = Sample::query()->where('test_order_id', $order->id)->firstOrFail();
+        $this->assertSame($order->code, $sample->trf_number);
+
+        $this->actingAs($coordinator)->get(route('testing.labels', $order))
+            ->assertOk()
+            ->assertSee($order->code)
+            ->assertSee('TRF', false);
+
+        $this->actingAs($coordinator)->post(route('testing.share', $order))->assertRedirect();
+        $order->refresh();
+        $this->assertNotNull($order->share_token);
+
+        $this->post(route('testing.product', $order->share_token), [
+            'product_name' => '65 W adapter',
+            'model' => 'AD-65',
+            'brand' => 'Trace',
+        ])->assertRedirect();
+
+        $order->refresh();
+        $this->assertSame('65 W adapter', $order->product['product_name'] ?? null);
+        $this->assertNotNull($order->product_received_at);
+        $this->assertTrue(
+            Activity::query()->where('customer_id', $customer->id)->where('body', 'like', '%65 W adapter%')->exists(),
+        );
+    }
+
+    public function test_a_quotation_becomes_a_proforma_and_a_zoho_estimate(): void
+    {
+        config([
+            'services.zoho_books.organization_id' => 'org-1',
+            'services.zoho_books.client_id' => 'client',
+            'services.zoho_books.client_secret' => 'secret',
+            'services.zoho_books.refresh_token' => 'refresh',
+            'services.zoho_books.dc' => 'in',
+        ]);
+
+        Http::fake(function ($request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'oauth/v2/token')) {
+                return Http::response(['access_token' => 'token-1']);
+            }
+
+            if (str_contains($url, '/contacts') && $request->method() === 'GET') {
+                return Http::response(['contacts' => []]);
+            }
+
+            if (str_contains($url, '/contacts')) {
+                return Http::response(['contact' => ['contact_id' => 'contact-9']]);
+            }
+
+            if (str_contains($url, '/estimates')) {
+                return Http::response(['estimate' => ['estimate_id' => 'est-1', 'estimate_number' => 'EST-1']]);
+            }
+
+            if (str_contains($url, '/invoices')) {
+                return Http::response(['invoice' => ['invoice_id' => 'inv-1', 'invoice_number' => 'PI-ZOHO-1']]);
+            }
+
+            return Http::response(['message' => 'Unexpected '.$url], 500);
+        });
+
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-431',
+            'legal_name' => 'Books Customer Private Limited',
+            'brand_name' => 'Books Customer',
+            'status' => 'active',
+            'gstin' => '09ABCDE1234F1Z5',
+            'state' => 'Uttar Pradesh',
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-08',
+            'valid_until' => '2027-01-08',
+            'subject' => 'BIS CRS for the adapter',
+            'items' => [[
+                'description' => 'Consultancy',
+                'qty' => 1,
+                'unit_price' => 10000,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->where('customer_id', $customer->id)->firstOrFail();
+
+        $this->actingAs($finance)->post(route('quotations.zoho', $quotation))->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('est-1', $quotation->zoho_estimate_id);
+        $this->assertSame('contact-9', $customer->fresh()?->zoho_contact_id);
+
+        $journals = JournalLine::query()->count();
+        $this->actingAs($finance)->post(route('quotations.proforma', $quotation))->assertRedirect();
+        $proforma = Invoice::query()->where('quotation_id', $quotation->id)->where('kind', 'proforma')->firstOrFail();
+        $this->assertSame('PI-ZOHO-1', $proforma->zoho_invoice_number);
+        $this->assertSame($journals, JournalLine::query()->count());
+
+        $this->get(route('invoices.pdf', $proforma))->assertOk();
     }
 }

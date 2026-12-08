@@ -152,8 +152,8 @@ export default function LabsIndex({
             <Head title="Labs and standards" />
             <Page
                 eyebrow="Laboratory"
-                title="Standards and partner prices"
-                description="Which standard is tested by which laboratory, at what price and turnaround."
+                title="Test library"
+                description="The tests each partner laboratory can run, with price and turnaround. Pick a standard to compare laboratories."
                 actions={
                     can.write ? (
                         <Button type="button" onClick={() => setOpen(true)}>
@@ -163,8 +163,14 @@ export default function LabsIndex({
                 }
             >
                 <div className="grid gap-3 md:grid-cols-3">
-                    {labs.map((lab) => (
-                        <Panel key={lab.id} className="p-4">
+                    {labs.map((lab, index) => (
+                        <Panel
+                            key={lab.id}
+                            className="p-4"
+                            style={{
+                                borderTop: `4px solid ${['#579bfc', '#00c875', '#fdab3d', '#a25ddc', '#ff642e', '#00c2e0'][index % 6]}`,
+                            }}
+                        >
                             <div className="flex items-start justify-between">
                                 <div>
                                     <p className="font-medium">{lab.name}</p>

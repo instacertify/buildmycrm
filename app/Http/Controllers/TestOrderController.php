@@ -6,6 +6,8 @@ use App\Http\Controllers\Concerns\AuthorizesModules;
 use App\Models\Customer;
 use App\Models\LabPrice;
 use App\Models\Project;
+use App\Models\Sample;
+use App\Models\Standard;
 use App\Models\TestOrder;
 use App\Models\User;
 use App\Services\CustomerAlignment;
@@ -13,10 +15,13 @@ use App\Support\ActivityLogger;
 use App\Support\Catalog;
 use App\Support\PriceBook;
 use App\Support\Sequences;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Picqer\Barcode\BarcodeGeneratorSVG;
 
 class TestOrderController extends Controller
 {
@@ -34,9 +39,20 @@ class TestOrderController extends Controller
                     'standard:id,code,title,family,scheme',
                     'lab:id,name,city',
                     'owner:id,name',
+                    'samples:id,test_order_id,code',
                 ])
                 ->latest()
-                ->get(),
+                ->get()
+                ->map(function (TestOrder $order): array {
+                    $row = $order->toArray();
+                    $token = $order->share_token;
+                    $row['ask_url'] = is_string($token) && $token !== '' ? url('/t/'.$token) : null;
+                    $row['product_received'] = $order->product_received_at !== null;
+                    $row['product_name'] = is_array($order->product) ? ($order->product['product_name'] ?? null) : null;
+
+                    return $row;
+                })
+                ->values(),
             'customers' => Customer::query()->orderBy('brand_name')->get(['id', 'brand_name']),
             'projects' => Project::query()->orderBy('code')->get(['id', 'code', 'name', 'customer_id']),
             'offers' => $this->offers(),
@@ -61,6 +77,7 @@ class TestOrderController extends Controller
             'due_on' => ['nullable', 'date'],
             'owner_id' => ['required', 'exists:users,id'],
             'notes' => ['nullable', 'string'],
+            'print_labels' => ['nullable', 'boolean'],
         ]);
 
         $offer = LabPrice::query()
@@ -76,6 +93,7 @@ class TestOrderController extends Controller
         }
 
         $data['code'] = Sequences::next('TST', TestOrder::class, 'code');
+        unset($data['print_labels']);
         $order = TestOrder::query()->create($data);
         $order->load('standard:id,code', 'lab:id,name');
         ActivityLogger::log(
@@ -84,9 +102,74 @@ class TestOrderController extends Controller
             $order->code.' placed with '.$order->lab?->name.' for '.$order->standard?->code.'.',
             $order,
         );
+
+        if ($request->boolean('print_labels')) {
+            $this->labelSample($order, $user);
+            $this->toast('Test allocated. Barcode labels are ready for '.$order->code.'.');
+
+            return redirect()->route('testing.labels', $order);
+        }
+
         $this->toast('Test allocated.');
 
         return back();
+    }
+
+    public function share(TestOrder $testOrder): RedirectResponse
+    {
+        $this->authorizeModule('testing', true);
+        $token = $testOrder->share_token;
+
+        if (! is_string($token) || $token === '') {
+            $token = Str::random(48);
+            $testOrder->forceFill([
+                'share_token' => $token,
+                'product_shared_at' => now(),
+            ])->save();
+        }
+
+        ActivityLogger::log((int) $testOrder->customer_id, 'testing', 'Product details requested from the customer for '.$testOrder->code.'.', $testOrder);
+        $this->toast('Customer link is ready: '.url('/t/'.$token));
+
+        return back();
+    }
+
+    public function labels(TestOrder $testOrder): View
+    {
+        $this->authorizeModule('testing');
+        $testOrder->load(['customer:id,brand_name', 'standard:id,code,title', 'lab:id,name', 'samples']);
+        $generator = new BarcodeGeneratorSVG;
+
+        $labels = $testOrder->samples->map(function (Sample $sample) use ($generator, $testOrder): array {
+            return [
+                'code' => $sample->code,
+                'trf' => $sample->trf_number ?: $testOrder->code,
+                'svg' => $generator->getBarcode($sample->trf_number ?: $testOrder->code, BarcodeGeneratorSVG::TYPE_CODE_128, 2, 60),
+            ];
+        })->all();
+
+        if ($labels === []) {
+            $labels[] = [
+                'code' => 'Sample not logged',
+                'trf' => $testOrder->code,
+                'svg' => $generator->getBarcode($testOrder->code, BarcodeGeneratorSVG::TYPE_CODE_128, 2, 60),
+            ];
+        }
+
+        return view('testing.labels', [
+            'order' => $testOrder,
+            'labels' => $labels,
+            'product' => is_array($testOrder->product) ? $testOrder->product : [],
+        ]);
+    }
+
+    public function addLabel(TestOrder $testOrder): RedirectResponse
+    {
+        $user = $this->authorizeModule('testing', true);
+        $this->labelSample($testOrder, $user);
+        $this->toast('Another sample label was added for '.$testOrder->code.'.');
+
+        return redirect()->route('testing.labels', $testOrder);
     }
 
     public function update(Request $request, TestOrder $testOrder, CustomerAlignment $alignment): RedirectResponse
@@ -134,5 +217,31 @@ class TestOrderController extends Controller
     private function offers(): array
     {
         return PriceBook::offers();
+    }
+
+    private function labelSample(TestOrder $order, User $user): Sample
+    {
+        $order->loadMissing('standard:id,code');
+        $standard = $order->standard;
+        $sample = Sample::query()->create([
+            'code' => Sequences::next('SMP', Sample::class, 'code'),
+            'trf_number' => $order->code,
+            'customer_id' => $order->customer_id,
+            'project_id' => $order->project_id,
+            'test_order_id' => $order->id,
+            'lab_id' => $order->lab_id,
+            'status' => 'awaited',
+            'description' => ($standard instanceof Standard ? $standard->code : 'Test').' sample',
+            'condition' => $order->sample_condition !== '' ? $order->sample_condition : 'pending',
+            'quantity' => 1,
+        ]);
+        $sample->movements()->create([
+            'user_id' => $user->id,
+            'status' => $sample->status,
+            'note' => 'Barcode label opened for '.$order->code.'.',
+        ]);
+        ActivityLogger::log((int) $order->customer_id, 'testing', $sample->code.' labelled for '.$order->code.'.', $sample);
+
+        return $sample;
     }
 }

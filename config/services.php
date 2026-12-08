@@ -32,6 +32,14 @@ return [
         'token' => env('WEBSITE_LEAD_TOKEN'),
     ],
 
+    'zoho_books' => [
+        'dc' => env('ZOHO_BOOKS_DC', 'in'),
+        'organization_id' => env('ZOHO_BOOKS_ORGANIZATION_ID'),
+        'client_id' => env('ZOHO_BOOKS_CLIENT_ID'),
+        'client_secret' => env('ZOHO_BOOKS_CLIENT_SECRET'),
+        'refresh_token' => env('ZOHO_BOOKS_REFRESH_TOKEN'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

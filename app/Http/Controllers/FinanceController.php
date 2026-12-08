@@ -16,6 +16,7 @@ use App\Models\QuotationTemplate;
 use App\Models\WorkCategory;
 use App\Services\Ledger;
 use App\Services\QuoteWriter;
+use App\Services\ZohoBooks;
 use App\Support\ActivityLogger;
 use App\Support\AmountInWords;
 use App\Support\Catalog;
@@ -32,6 +33,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class FinanceController extends Controller
@@ -297,54 +299,44 @@ class FinanceController extends Controller
         return back();
     }
 
-    public function invoiceFromQuote(Quotation $quotation): RedirectResponse
+    public function zohoEstimate(Quotation $quotation, ZohoBooks $zoho): RedirectResponse
     {
         $this->authorizeModule('finance', true);
-        $quotation->load('items');
 
-        $invoice = Invoice::query()->create([
-            'number' => Sequences::next('INV', Invoice::class, 'number', true),
-            'customer_id' => $quotation->customer_id,
-            'quotation_id' => $quotation->id,
-            'status' => 'issued',
-            'issue_date' => today(),
-            'due_date' => today()->addDays(15),
-            'subtotal' => $quotation->subtotal,
-            'tax_amount' => $quotation->tax_amount,
-            'total' => $quotation->total,
-            'amount_paid' => 0,
-            'place_of_supply' => $quotation->place_of_supply,
-            'gst_code' => $quotation->gst_code,
-            'supply_kind' => $quotation->supply_kind,
-            'cgst_rate' => $quotation->cgst_rate,
-            'sgst_rate' => $quotation->sgst_rate,
-            'igst_rate' => $quotation->igst_rate,
-            'cgst_amount' => $quotation->cgst_amount,
-            'sgst_amount' => $quotation->sgst_amount,
-            'igst_amount' => $quotation->igst_amount,
-            'notes' => 'Raised from '.$quotation->number.'.',
-        ]);
+        if (! $zoho->configured()) {
+            $this->toast('Zoho Books is not connected yet. Add the organization id and refresh token.', 'warning');
 
-        foreach ($quotation->items as $item) {
-            InvoiceItem::query()->create([
-                'invoice_id' => $invoice->id,
-                'description' => $item->description,
-                'sac' => $item->sac !== '' ? $item->sac : IndianGst::sac(),
-                'qty' => $item->qty,
-                'unit_price' => $item->unit_price,
-                'amount' => $item->amount,
-                'sort' => $item->sort,
-            ]);
+            return back();
         }
 
-        Ledger::postInvoice($invoice);
+        try {
+            $zoho->pushEstimate($quotation);
+        } catch (RuntimeException $exception) {
+            $this->toast($exception->getMessage(), 'error');
 
-        if ($quotation->status === 'draft' || $quotation->status === 'sent') {
-            $quotation->update(['status' => 'accepted']);
+            return back();
         }
 
-        ActivityLogger::log($quotation->customer_id, 'finance', 'Invoice '.$invoice->number.' raised from '.$quotation->number.'.', $invoice);
-        $this->toast('Invoice '.$invoice->number.' raised.');
+        $quotation->refresh();
+        $this->toast('Quotation is in Zoho Books as '.$quotation->zoho_estimate_number.'.');
+
+        return back();
+    }
+
+    public function proformaFromQuote(Quotation $quotation, ZohoBooks $zoho): RedirectResponse
+    {
+        $this->authorizeModule('finance', true);
+        $invoice = $this->raiseFromQuote($quotation, 'proforma');
+        $this->toast($this->booksNote($invoice, 'Proforma '.$invoice->number.' raised.', $zoho));
+
+        return back();
+    }
+
+    public function invoiceFromQuote(Quotation $quotation, ZohoBooks $zoho): RedirectResponse
+    {
+        $this->authorizeModule('finance', true);
+        $invoice = $this->raiseFromQuote($quotation, 'tax');
+        $this->toast($this->booksNote($invoice, 'Invoice '.$invoice->number.' raised.', $zoho));
 
         return redirect()->route('finance.index');
     }
@@ -388,6 +380,76 @@ class FinanceController extends Controller
         $this->toast('Payment recorded.');
 
         return back();
+    }
+
+    private function raiseFromQuote(Quotation $quotation, string $kind): Invoice
+    {
+        $quotation->loadMissing('items');
+        $proforma = $kind === 'proforma';
+        $invoice = Invoice::query()->create([
+            'number' => Sequences::next($proforma ? 'PI' : 'INV', Invoice::class, 'number', true),
+            'kind' => $kind,
+            'customer_id' => $quotation->customer_id,
+            'quotation_id' => $quotation->id,
+            'status' => 'issued',
+            'issue_date' => today(),
+            'due_date' => today()->addDays(15),
+            'subtotal' => $quotation->subtotal,
+            'tax_amount' => $quotation->tax_amount,
+            'total' => $quotation->total,
+            'amount_paid' => 0,
+            'place_of_supply' => $quotation->place_of_supply,
+            'gst_code' => $quotation->gst_code,
+            'supply_kind' => $quotation->supply_kind,
+            'cgst_rate' => $quotation->cgst_rate,
+            'sgst_rate' => $quotation->sgst_rate,
+            'igst_rate' => $quotation->igst_rate,
+            'cgst_amount' => $quotation->cgst_amount,
+            'sgst_amount' => $quotation->sgst_amount,
+            'igst_amount' => $quotation->igst_amount,
+            'notes' => ($proforma ? 'Proforma' : 'Tax invoice').' raised from '.$quotation->number.'.',
+        ]);
+
+        foreach ($quotation->items as $item) {
+            InvoiceItem::query()->create([
+                'invoice_id' => $invoice->id,
+                'description' => $item->description,
+                'sac' => $item->sac !== '' ? $item->sac : IndianGst::sac(),
+                'qty' => $item->qty,
+                'unit_price' => $item->unit_price,
+                'amount' => $item->amount,
+                'sort' => $item->sort,
+            ]);
+        }
+
+        if (! $proforma) {
+            Ledger::postInvoice($invoice);
+
+            if ($quotation->status === 'draft' || $quotation->status === 'sent') {
+                $quotation->update(['status' => 'accepted']);
+            }
+        }
+
+        ActivityLogger::log($quotation->customer_id, 'finance', ($proforma ? 'Proforma ' : 'Invoice ').$invoice->number.' raised from '.$quotation->number.'.', $invoice);
+
+        return $invoice;
+    }
+
+    private function booksNote(Invoice $invoice, string $base, ZohoBooks $zoho): string
+    {
+        if (! $zoho->configured()) {
+            return $base.' Zoho Books is not connected, so it stays on this desk.';
+        }
+
+        try {
+            $zoho->pushInvoice($invoice);
+        } catch (RuntimeException $exception) {
+            return $base.' '.$exception->getMessage();
+        }
+
+        $invoice->refresh();
+
+        return $base.' Zoho Books number '.$invoice->zoho_invoice_number.'.';
     }
 
     /**

@@ -10,6 +10,8 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $code
+ * @property string|null $trf_number
+ * @property int|null $test_order_id
  * @property int $customer_id
  * @property int|null $project_id
  * @property int|null $lab_id
@@ -28,7 +30,7 @@ use Illuminate\Support\Carbon;
 class Sample extends Model
 {
     protected $fillable = [
-        'code', 'customer_id', 'project_id', 'lab_id', 'status', 'description', 'condition',
+        'code', 'trf_number', 'customer_id', 'project_id', 'test_order_id', 'lab_id', 'status', 'description', 'condition',
         'quantity', 'location', 'received_on', 'dispatch_on', 'expected_on', 'courier', 'awb', 'remarks',
     ];
 
@@ -59,6 +61,14 @@ class Sample extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * @return BelongsTo<TestOrder, $this>
+     */
+    public function testOrder(): BelongsTo
+    {
+        return $this->belongsTo(TestOrder::class);
     }
 
     /**
