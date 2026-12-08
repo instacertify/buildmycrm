@@ -1951,4 +1951,65 @@ class MeridianOperationsTest extends TestCase
             ->assertJsonPath('options.0.label', 'Harbour Alignment')
             ->assertJsonPath('options.0.hint', 'CUS-26-880 · Harbour Alignment Private Limited · Pune');
     }
+
+    public function test_a_quote_can_be_shared_for_several_services(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-441',
+            'legal_name' => 'Harbor Appliances Private Limited',
+            'brand_name' => 'Harbor',
+            'status' => 'active',
+            'city' => 'Pune',
+        ]);
+        $lead = Lead::query()->create([
+            'company' => 'Harbor Appliances',
+            'contact_name' => 'Meera',
+            'source' => 'inbound',
+            'stage' => 'qualified',
+            'owner_id' => $finance->id,
+            'customer_id' => $customer->id,
+        ]);
+
+        $this->actingAs($finance)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'lead_id' => $lead->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-08',
+            'valid_until' => '2027-01-08',
+            'subject' => 'BIS CRS, WPC ETA, Product safety',
+            'services' => [
+                ['section' => 'consulting', 'name' => 'BIS CRS'],
+                ['section' => 'consulting', 'name' => 'WPC ETA'],
+                ['section' => 'testing', 'name' => 'Product safety'],
+            ],
+            'items' => [[
+                'description' => 'Consultancy and the safety test',
+                'qty' => 1,
+                'unit_price' => 50000,
+                'tat_days' => 20,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->firstOrFail();
+        $this->assertSame($customer->id, $quotation->customer_id);
+        $this->assertSame($lead->id, $quotation->lead_id);
+        $this->assertSame('Consulting, Testing', $quotation->service_name);
+        $this->assertSame([
+            ['section' => 'consulting', 'name' => 'BIS CRS'],
+            ['section' => 'consulting', 'name' => 'WPC ETA'],
+            ['section' => 'testing', 'name' => 'Product safety'],
+        ], $quotation->quoted_services);
+
+        $quotation->forceFill([
+            'share_token' => 'share-several-services',
+            'status' => 'sent',
+        ])->save();
+
+        $this->get(route('quotations.public', 'share-several-services'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('quotation.services', ['BIS CRS', 'WPC ETA', 'Product safety'])
+                ->where('quotation.customer.brand_name', 'Harbor'));
+    }
 }

@@ -71,6 +71,7 @@ type Quote = {
     subject: string;
     service_name?: string | null;
     certification_type?: string | null;
+    quoted_services?: { section: string; name: string }[] | null;
     timeline?: string | null;
     sections?: Record<string, string> | null;
     work_category_id: number | null;
@@ -185,22 +186,6 @@ const QUOTE_FOR = [
     },
 ] as const;
 
-function quotePurpose(
-    service: string,
-): (typeof QUOTE_FOR)[number]['key'] | null {
-    const value = service.trim().toLowerCase();
-
-    if (value === '') {
-        return null;
-    }
-
-    if (value === 'testing' || value === 'consulting' || value === 'renewal') {
-        return value;
-    }
-
-    return 'other';
-}
-
 const PROPOSAL_SECTIONS: { key: string; label: string; hint: string }[] = [
     {
         key: 'about_service',
@@ -268,6 +253,14 @@ const schema = z.object({
     subject: z.string().min(3),
     service_name: z.string().optional(),
     certification_type: z.string().optional(),
+    services: z
+        .array(
+            z.object({
+                section: z.enum(['testing', 'consulting', 'renewal', 'other']),
+                name: z.string().min(1),
+            }),
+        )
+        .optional(),
     timeline: z.string().optional(),
     notes: z.string().optional(),
     terms: z.string().optional(),
@@ -318,6 +311,7 @@ export default function QuotePage({
     const [categoryName, setCategoryName] = useState('');
     const [categoryRate, setCategoryRate] = useState('');
     const [copied, setCopied] = useState(false);
+    const [otherService, setOtherService] = useState('');
     const [sections, setSections] = useState<Record<string, string>>(
         () => quotation?.sections ?? template?.sections ?? {},
     );
@@ -348,6 +342,20 @@ export default function QuotePage({
                   subject: quotation.subject,
                   service_name: quotation.service_name ?? '',
                   certification_type: quotation.certification_type ?? '',
+                  services: (quotation.quoted_services ?? []).flatMap(
+                      (service) =>
+                          service.section === 'testing' ||
+                          service.section === 'consulting' ||
+                          service.section === 'renewal' ||
+                          service.section === 'other'
+                              ? [
+                                    {
+                                        section: service.section,
+                                        name: service.name,
+                                    },
+                                ]
+                              : [],
+                  ),
                   timeline: quotation.timeline ?? '',
                   notes: quotation.notes ?? '',
                   terms: quotation.terms ?? firm.terms,
@@ -383,6 +391,7 @@ export default function QuotePage({
                       'Testing and certification services',
                   service_name: template?.service_name ?? template?.name ?? '',
                   certification_type: template?.certification_type ?? '',
+                  services: [],
                   timeline: template?.timeline ?? '',
                   notes:
                       template?.notes ??
@@ -506,6 +515,45 @@ export default function QuotePage({
     const weekRate =
         quoteCurrency === 'INR' ? 1 : exchange.rates[quoteCurrency];
 
+    const chosenServices = values.services ?? [];
+
+    function toggleService(
+        section: 'testing' | 'consulting' | 'renewal' | 'other',
+        name: string,
+    ) {
+        const current = form.getValues('services') ?? [];
+        const exists = current.some(
+            (service) => service.section === section && service.name === name,
+        );
+        const next = exists
+            ? current.filter(
+                  (service) =>
+                      !(service.section === section && service.name === name),
+              )
+            : [...current, { section, name }];
+        form.setValue('services', next);
+        const labels = [
+            ...new Set(
+                next.map((service) => {
+                    const match = QUOTE_FOR.find(
+                        (item) => item.key === service.section,
+                    );
+
+                    return match?.label ?? 'Something else';
+                }),
+            ),
+        ];
+        form.setValue('service_name', labels.join(', '));
+        const names = next.map((service) => service.name).join(', ');
+        form.setValue('certification_type', names.slice(0, 80));
+        if (!form.getValues('subject') || form.getValues('subject') === name) {
+            form.setValue(
+                'subject',
+                next.length === 1 ? name : names.slice(0, 180),
+            );
+        }
+    }
+
     function payload(data: QuoteValues) {
         return {
             ...data,
@@ -515,6 +563,7 @@ export default function QuotePage({
             work_category_id: data.work_category_id || null,
             service_name: data.service_name || null,
             certification_type: data.certification_type || null,
+            services: data.services ?? [],
             timeline: data.timeline || null,
             sections,
             items: data.items.map((item) => ({
@@ -865,142 +914,109 @@ export default function QuotePage({
                                     What is this quote for?
                                 </p>
                                 <p className="text-xs text-muted-foreground">
-                                    Choose the section first. The subgroups
-                                    under it are the usual work for that
-                                    section.
+                                    Pick every service this lead or customer
+                                    needs. The same list is on the quotation
+                                    they receive.
                                 </p>
                             </div>
                             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                {QUOTE_FOR.map((item) => {
-                                    const selected =
-                                        quotePurpose(
-                                            values.service_name ?? '',
-                                        ) === item.key;
-
-                                    return (
-                                        <button
-                                            key={item.key}
-                                            type="button"
-                                            aria-pressed={selected}
-                                            onClick={() => {
-                                                form.setValue(
-                                                    'service_name',
-                                                    item.key === 'other'
-                                                        ? values.service_name &&
-                                                          quotePurpose(
-                                                              values.service_name,
-                                                          ) === 'other'
-                                                            ? values.service_name
-                                                            : ''
-                                                        : item.label,
-                                                );
-                                                form.setValue(
-                                                    'certification_type',
-                                                    '',
-                                                );
-                                            }}
-                                            className={`rounded-xl border px-3 py-3 text-left ${selected ? 'border-[#0c2340] bg-[#f4f6f8]' : 'border-[#e6e8ec] bg-white'}`}
-                                        >
-                                            <span className="block text-sm font-semibold">
-                                                {item.label}
-                                            </span>
-                                            <span className="mt-1 block text-xs text-muted-foreground">
-                                                {item.hint}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                            {quotePurpose(values.service_name ?? '') ===
-                            'other' ? (
-                                <Field label="Name this work">
-                                    <Input
-                                        value={values.service_name ?? ''}
-                                        placeholder="Factory audit, training, or another engagement"
-                                        onChange={(event) =>
-                                            form.setValue(
-                                                'service_name',
-                                                event.target.value,
-                                            )
-                                        }
-                                    />
-                                </Field>
-                            ) : quotePurpose(values.service_name ?? '') ? (
-                                <div className="grid gap-4 md:grid-cols-3">
-                                    {QUOTE_FOR.find(
-                                        (item) =>
-                                            item.key ===
-                                            quotePurpose(
-                                                values.service_name ?? '',
-                                            ),
-                                    )?.groups.map((group) => (
-                                        <div key={group.title}>
-                                            <p className="text-[11px] font-semibold tracking-[0.12em] text-[#676879] uppercase">
-                                                {group.title}
-                                            </p>
-                                            <div className="mt-2 grid gap-2">
-                                                {group.items.map((item) => {
-                                                    const selected =
-                                                        values.certification_type ===
-                                                        item;
-
-                                                    return (
-                                                        <button
-                                                            key={item}
-                                                            type="button"
-                                                            aria-pressed={
-                                                                selected
-                                                            }
-                                                            onClick={() => {
-                                                                form.setValue(
-                                                                    'certification_type',
-                                                                    item,
-                                                                );
-                                                                if (
-                                                                    !values.service_name
-                                                                ) {
-                                                                    const section =
-                                                                        QUOTE_FOR.find(
-                                                                            (
-                                                                                entry,
-                                                                            ) =>
-                                                                                entry.key ===
-                                                                                quotePurpose(
-                                                                                    values.service_name ??
-                                                                                        '',
-                                                                                ),
-                                                                        );
-                                                                    if (
-                                                                        section
-                                                                    ) {
-                                                                        form.setValue(
-                                                                            'service_name',
-                                                                            section.label,
-                                                                        );
-                                                                    }
-                                                                }
-                                                                if (
-                                                                    !values.subject ||
-                                                                    values.subject ===
-                                                                        values.certification_type
-                                                                ) {
-                                                                    form.setValue(
-                                                                        'subject',
-                                                                        item,
+                                {QUOTE_FOR.map((section) => (
+                                    <div
+                                        key={section.key}
+                                        className="rounded-xl border border-[#e6e8ec] bg-white p-3"
+                                    >
+                                        <p className="text-sm font-semibold">
+                                            {section.label}
+                                        </p>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            {section.hint}
+                                        </p>
+                                        <div className="mt-3 grid gap-3">
+                                            {section.groups.map((group) => (
+                                                <div key={group.title}>
+                                                    <p className="text-[11px] font-semibold tracking-[0.12em] text-[#676879] uppercase">
+                                                        {group.title}
+                                                    </p>
+                                                    <div className="mt-2 grid gap-2">
+                                                        {group.items.map(
+                                                            (item) => {
+                                                                const selected =
+                                                                    chosenServices.some(
+                                                                        (
+                                                                            service,
+                                                                        ) =>
+                                                                            service.section ===
+                                                                                section.key &&
+                                                                            service.name ===
+                                                                                item,
                                                                     );
-                                                                }
-                                                            }}
-                                                            className={`rounded-lg border px-3 py-2 text-left text-sm ${selected ? 'border-[#0c2340] bg-white font-semibold' : 'border-[#e6e8ec] bg-white'}`}
-                                                        >
-                                                            {item}
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
+
+                                                                return (
+                                                                    <button
+                                                                        key={
+                                                                            item
+                                                                        }
+                                                                        type="button"
+                                                                        aria-pressed={
+                                                                            selected
+                                                                        }
+                                                                        onClick={() =>
+                                                                            toggleService(
+                                                                                section.key,
+                                                                                item,
+                                                                            )
+                                                                        }
+                                                                        className={`rounded-lg border px-3 py-2 text-left text-sm ${selected ? 'border-[#0c2340] bg-[#f4f6f8] font-semibold' : 'border-[#e6e8ec]'}`}
+                                                                    >
+                                                                        {item}
+                                                                    </button>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            {section.key === 'other' ? (
+                                                <div className="grid gap-2">
+                                                    <Input
+                                                        value={otherService}
+                                                        placeholder="Name the other service"
+                                                        onChange={(event) =>
+                                                            setOtherService(
+                                                                event.target
+                                                                    .value,
+                                                            )
+                                                        }
+                                                    />
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        onClick={() => {
+                                                            const name =
+                                                                otherService.trim();
+                                                            if (name === '') {
+                                                                return;
+                                                            }
+                                                            toggleService(
+                                                                'other',
+                                                                name,
+                                                            );
+                                                            setOtherService('');
+                                                        }}
+                                                    >
+                                                        Add service
+                                                    </Button>
+                                                </div>
+                                            ) : null}
                                         </div>
-                                    ))}
-                                </div>
-                            ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                            <p className="text-sm text-muted-foreground">
+                                {chosenServices.length === 0
+                                    ? 'No service selected yet.'
+                                    : `${chosenServices.length} ${chosenServices.length === 1 ? 'service' : 'services'} on the shared quotation: ${chosenServices.map((service) => service.name).join(', ')}.`}
+                            </p>
                         </Panel>
                         <div className="flex flex-wrap gap-2 rounded-xl border bg-white p-1.5">
                             {(
@@ -1126,6 +1142,31 @@ export default function QuotePage({
                                                     next,
                                                     { shouldValidate: true },
                                                 )
+                                            }
+                                        />
+                                    </Field>
+                                    <Field label="Lead">
+                                        <SearchSelect
+                                            searchUrl="/leads/lookup"
+                                            placeholder="Search a lead"
+                                            emptyLabel="No lead"
+                                            value={fieldValue(values.lead_id)}
+                                            options={
+                                                quotation?.lead
+                                                    ? [
+                                                          {
+                                                              value: String(
+                                                                  quotation.lead
+                                                                      .id,
+                                                              ),
+                                                              label: quotation
+                                                                  .lead.company,
+                                                          },
+                                                      ]
+                                                    : []
+                                            }
+                                            onChange={(next) =>
+                                                form.setValue('lead_id', next)
                                             }
                                         />
                                     </Field>
@@ -1712,6 +1753,9 @@ export default function QuotePage({
                             validUntil={values.valid_until}
                             subject={values.subject ?? ''}
                             certificationType={values.certification_type}
+                            services={(values.services ?? []).map(
+                                (service) => service.name,
+                            )}
                             timeline={values.timeline}
                             sections={sections}
                             notes={values.notes}

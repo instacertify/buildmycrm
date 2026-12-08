@@ -41,6 +41,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('search', [SearchController::class, 'index'])->name('search');
     Route::post('reminders/dispatch', [ReminderController::class, 'store'])->name('reminders.dispatch');
 
+    Route::get('leads/lookup', [LeadController::class, 'lookup'])->name('leads.lookup');
     Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
     Route::post('leads', [LeadController::class, 'store'])->name('leads.store');
     Route::get('leads/{lead}', [LeadController::class, 'show'])->name('leads.show');

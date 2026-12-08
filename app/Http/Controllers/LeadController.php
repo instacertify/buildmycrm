@@ -13,6 +13,7 @@ use App\Support\Catalog;
 use App\Support\DriveLibrary;
 use App\Support\Sequences;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,6 +22,38 @@ use Inertia\Response;
 class LeadController extends Controller
 {
     use AuthorizesModules;
+
+    public function lookup(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User || (! $user->canModule('leads') && ! $user->canModule('finance'))) {
+            abort(403);
+        }
+
+        $term = trim((string) $request->query('q', ''));
+        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+        $query = Lead::query()->latest();
+
+        if ($term !== '') {
+            $query->where(function ($nested) use ($like): void {
+                $nested->whereLike('company', $like)
+                    ->orWhereLike('contact_name', $like)
+                    ->orWhereLike('email', $like)
+                    ->orWhereLike('city', $like);
+            });
+        }
+
+        $options = $query->limit(20)->get(['id', 'company', 'contact_name', 'city', 'customer_id'])->map(
+            fn (Lead $lead): array => [
+                'value' => (string) $lead->id,
+                'label' => $lead->company,
+                'hint' => trim(implode(' · ', array_filter([$lead->contact_name, $lead->city]))),
+            ],
+        )->values()->all();
+
+        return response()->json(['options' => $options]);
+    }
 
     public function index(): Response
     {
