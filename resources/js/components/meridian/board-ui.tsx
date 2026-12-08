@@ -530,7 +530,7 @@ export function StatusCell({
         return (
             <span
                 className={cn(
-                    'inline-flex h-8 min-w-[112px] items-center justify-center rounded-md px-2.5 text-xs font-semibold tracking-tight shadow-xs',
+                    'inline-flex h-auto min-h-8 w-fit max-w-full items-center justify-center rounded-md px-2.5 py-1 text-xs leading-4 font-medium shadow-xs',
                     color.bg,
                     color.text,
                     className,
@@ -547,7 +547,7 @@ export function StatusCell({
                 <button
                     type="button"
                     className={cn(
-                        'group inline-flex h-8 min-w-[116px] cursor-pointer items-center justify-between gap-1.5 rounded-md px-2.5 text-xs font-semibold tracking-tight shadow-xs transition hover:brightness-95 focus:ring-2 focus:ring-[#225175]/40 focus:outline-none',
+                        'group inline-flex h-auto min-h-8 w-fit max-w-full cursor-pointer items-center justify-between gap-1.5 rounded-md px-2.5 py-1 text-xs leading-4 font-medium shadow-xs transition hover:brightness-95 focus:ring-2 focus:ring-[#225175]/40 focus:outline-none',
                         color.bg,
                         color.text,
                         className,
