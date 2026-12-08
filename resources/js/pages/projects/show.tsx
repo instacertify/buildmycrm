@@ -49,6 +49,7 @@ type Project = {
     renewal_until: string | null;
     customer?: { id: number; brand_name: string; code: string } | null;
     owner?: { name: string } | null;
+    renewal_owner?: { name: string; title: string | null } | null;
     tasks: Task[];
     work_category?: { id: number; name: string } | null;
     quotations?: {
@@ -129,12 +130,14 @@ export default function ProjectShow({
     categories,
     director,
     time,
+    renewalFlag,
 }: {
     project: Project;
     people: Person[];
     categories: WorkCategory[];
     director: boolean;
     time: ProjectTime;
+    renewalFlag: { name: string; title: string | null } | null;
 }) {
     const { catalog } = usePage().props;
     const can = useCan('projects');
@@ -725,18 +728,14 @@ export default function ProjectShow({
                                 <div className="rounded-md bg-[#eef7fb] p-3 text-xs text-[#225175]">
                                     {project.requires_renewal ? (
                                         <p>
-                                            Renews every{' '}
-                                            {project.renewal_months} months.
-                                            Next due{' '}
-                                            {formatDate(project.renewal_on)}. A
-                                            lead opens one month before
-                                            {project.renewal_until
-                                                ? `, through ${formatDate(project.renewal_until)}`
-                                                : ''}
-                                            .
+                                            Renewal follow-up is flagged to{' '}
+                                            {project.renewal_owner?.name ??
+                                                'the account owner'}
+                                            . Next due{' '}
+                                            {formatDate(project.renewal_on)}.
                                         </p>
                                     ) : (
-                                        <p>No renewal is scheduled.</p>
+                                        <p>Closed with no renewal follow-up.</p>
                                     )}
                                     {can.write ? (
                                         <button
@@ -755,12 +754,12 @@ export default function ProjectShow({
                         <DialogContent>
                             <DialogHeader>
                                 <DialogTitle>
-                                    Does this need a renewal?
+                                    Does this customer need a renewal follow-up?
                                 </DialogTitle>
                                 <DialogDescription>
-                                    If it does, a lead is opened on the customer
-                                    one month before each renewal, for as long
-                                    as you keep the schedule.
+                                    {renewalFlag
+                                        ? `If yes, the follow-up is flagged to ${renewalFlag.name}${renewalFlag.title ? `, ${renewalFlag.title}` : ''}, the senior person on this account.`
+                                        : 'If yes, the follow-up is flagged to the person marked on this customer.'}
                                 </DialogDescription>
                             </DialogHeader>
                             <div className="grid gap-3">
@@ -809,7 +808,7 @@ export default function ProjectShow({
                                         });
                                     }}
                                 >
-                                    No renewal
+                                    No, close without follow-up
                                 </Button>
                                 <Button
                                     type="button"
@@ -825,7 +824,7 @@ export default function ProjectShow({
                                         });
                                     }}
                                 >
-                                    Yes, open a lead a month ahead
+                                    Yes, flag the follow-up
                                 </Button>
                             </DialogFooter>
                         </DialogContent>

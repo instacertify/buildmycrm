@@ -1720,6 +1720,62 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('/customers/'.$customer->id, $href);
     }
 
+    public function test_closing_a_project_flags_renewal_to_the_senior_on_the_customer(): void
+    {
+        $senior = User::factory()->create(['role' => 'operations_manager', 'name' => 'Ops Manager']);
+        $owner = User::factory()->create([
+            'role' => 'consultant',
+            'name' => 'Account Consultant',
+            'manager_id' => $senior->id,
+        ]);
+        $closer = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-552',
+            'legal_name' => 'Lotus Fans Private Limited',
+            'brand_name' => 'Lotus Fans',
+            'status' => 'active',
+            'owner_id' => $owner->id,
+        ]);
+        $project = Project::query()->create([
+            'customer_id' => $customer->id,
+            'code' => 'PRJ-26-552',
+            'name' => 'BIS for the fan',
+            'status' => 'active',
+            'owner_id' => $closer->id,
+        ]);
+
+        $this->actingAs($closer)->patch(route('projects.update', $project), [
+            'status' => 'delivered',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $closer->id,
+            'requires_renewal' => true,
+            'renewal_months' => 12,
+            'renewal_on' => '2027-06-01',
+        ])->assertRedirect();
+
+        $project->refresh();
+        $this->assertTrue($project->requires_renewal);
+        $this->assertSame($senior->id, $project->renewal_owner_id);
+        $reminder = Reminder::query()->where('reminder_key', 'renewal-flag-'.$project->id)->first();
+        $this->assertInstanceOf(Reminder::class, $reminder);
+        $this->assertSame($senior->id, $reminder->user_id);
+        $this->assertSame('renewal', $reminder->kind);
+
+        $this->actingAs($closer)->patch(route('projects.update', $project), [
+            'status' => 'delivered',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $closer->id,
+            'requires_renewal' => false,
+        ])->assertRedirect();
+
+        $project->refresh();
+        $this->assertFalse($project->requires_renewal);
+        $this->assertNull($project->renewal_owner_id);
+        $this->assertNull(Reminder::query()->where('reminder_key', 'renewal-flag-'.$project->id)->first());
+    }
+
     public function test_the_dashboard_shows_the_share_of_leads_that_became_customers(): void
     {
         $director = User::factory()->create(['role' => 'director']);

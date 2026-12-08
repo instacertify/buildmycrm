@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\ProjectPart;
 use App\Models\ProjectTask;
 use App\Models\ProjectTimeEntry;
+use App\Models\Reminder;
 use App\Models\User;
 use App\Models\WorkCategory;
 use App\Support\ActivityLogger;
@@ -89,8 +90,11 @@ class ProjectController extends Controller
         $user = $this->authorizeModule('projects');
         $director = $user->role === 'director';
         $project->load([
-            'customer:id,brand_name,code',
+            'customer:id,brand_name,code,owner_id',
+            'customer.owner:id,name,title,manager_id',
+            'customer.owner.manager:id,name,title',
             'owner:id,name,title',
+            'renewalOwner:id,name,title',
             'tasks.assignee:id,name',
             'workCategory:id,name',
             'quotations:id,project_id,number,subject,status,total,issue_date',
@@ -107,8 +111,14 @@ class ProjectController extends Controller
             : WorkCategory::query()->whereKey($project->work_category_id)->value('hourly_rate');
         $priced = $director && is_numeric($rate);
 
+        $senior = $this->seniorOnAccount($project);
+
         return Inertia::render('projects/show', [
             'project' => $project,
+            'renewalFlag' => $senior instanceof User ? [
+                'name' => $senior->name,
+                'title' => $senior->title,
+            ] : null,
             'people' => $this->people(),
             'categories' => $this->categories(false),
             'director' => $director,
@@ -144,11 +154,24 @@ class ProjectController extends Controller
             'work_category_id' => ['sometimes', 'nullable', 'exists:work_categories,id'],
         ]);
 
-        if ($request->exists('requires_renewal') && ! $request->boolean('requires_renewal')) {
+        $wantsRenewal = $request->boolean('requires_renewal');
+
+        if ($request->exists('requires_renewal') && ! $wantsRenewal) {
             $data['requires_renewal'] = false;
             $data['renewal_on'] = null;
             $data['renewal_until'] = null;
             $data['renewal_opened_for'] = null;
+            $data['renewal_owner_id'] = null;
+        }
+
+        $senior = null;
+
+        if ($wantsRenewal) {
+            $senior = $this->seniorOnAccount($project);
+
+            if ($senior instanceof User) {
+                $data['renewal_owner_id'] = $senior->id;
+            }
         }
 
         if ($data['status'] === 'delivered' && $project->delivered_on === null) {
@@ -156,7 +179,16 @@ class ProjectController extends Controller
         }
 
         $project->update($data);
-        $this->toast($data['status'] === 'delivered' ? 'Project marked delivered.' : 'Project updated.');
+
+        if ($wantsRenewal && $senior instanceof User) {
+            $this->flagRenewal($project, $senior);
+            $this->toast('Case closed. Renewal follow-up flagged to '.$senior->name.'.');
+        } elseif ($request->exists('requires_renewal') && ! $wantsRenewal) {
+            Reminder::query()->where('reminder_key', 'renewal-flag-'.$project->id)->delete();
+            $this->toast($data['status'] === 'delivered' ? 'Case closed with no renewal follow-up.' : 'Renewal follow-up removed.');
+        } else {
+            $this->toast($data['status'] === 'delivered' ? 'Project marked delivered.' : 'Project updated.');
+        }
 
         return back();
     }
@@ -258,6 +290,46 @@ class ProjectController extends Controller
         $this->toast('Task updated.');
 
         return back();
+    }
+
+    private function seniorOnAccount(Project $project): ?User
+    {
+        $project->loadMissing(['customer.owner.manager', 'owner']);
+        $marked = $project->customer?->owner;
+
+        if ($marked instanceof User) {
+            $manager = $marked->manager;
+
+            return $manager instanceof User ? $manager : $marked;
+        }
+
+        return $project->owner;
+    }
+
+    private function flagRenewal(Project $project, User $senior): void
+    {
+        $project->loadMissing('customer:id,brand_name');
+        $due = $project->renewal_on;
+        $account = $project->customer;
+        $customer = $account instanceof Customer ? $account->brand_name : $project->code;
+
+        Reminder::query()->updateOrCreate(
+            ['reminder_key' => 'renewal-flag-'.$project->id],
+            [
+                'user_id' => $senior->id,
+                'title' => 'Renewal follow-up · '.$customer,
+                'body' => $project->code.' was closed and the customer needs a renewal follow-up'.($due instanceof CarbonInterface ? ', due '.$due->format('d M Y') : '').'.',
+                'kind' => 'renewal',
+                'due_on' => $due instanceof CarbonInterface ? $due->toDateString() : today()->toDateString(),
+                'href' => '/projects/'.$project->id,
+            ],
+        );
+        ActivityLogger::log(
+            (int) $project->customer_id,
+            'project',
+            'Renewal follow-up for '.$project->code.' flagged to '.$senior->name.'.',
+            $project,
+        );
     }
 
     /**
