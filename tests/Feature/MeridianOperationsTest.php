@@ -1471,4 +1471,40 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('Desk executive', $executive->fresh()?->title);
         $this->assertSame(1, SeoEntry::query()->count());
     }
+
+    public function test_only_an_admin_can_create_a_person_and_choose_their_access(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+
+        $this->actingAs($consultant)->get(route('people.index'))->assertForbidden();
+        $this->actingAs($consultant)->post(route('people.store'), [])->assertForbidden();
+
+        $permissions = User::preset('consultant');
+        $permissions['leads'] = 'read';
+        $permissions['finance'] = 'none';
+
+        $this->actingAs($director)->post(route('people.store'), [
+            'name' => 'New Consultant',
+            'email' => 'new.consultant@meridian.test',
+            'password' => 'password1',
+            'password_confirmation' => 'password1',
+            'role' => 'consultant',
+            'permissions' => $permissions,
+        ])->assertRedirect();
+
+        $created = User::query()->where('email', 'new.consultant@meridian.test')->firstOrFail();
+        $this->assertTrue($created->canModule('leads'));
+        $this->assertFalse($created->canModule('leads', true));
+        $this->assertFalse($created->canModule('finance'));
+
+        $this->actingAs($created)->get(route('leads.index'))->assertOk();
+        $this->actingAs($created)->get(route('finance.index'))->assertForbidden();
+        $this->actingAs($director)->patch(route('people.update', $director), [
+            'name' => $director->name,
+            'email' => $director->email,
+            'role' => 'director',
+            'permissions' => User::preset('director'),
+        ])->assertForbidden();
+    }
 }

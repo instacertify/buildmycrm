@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\PeopleController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -24,6 +25,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
+
+    Route::get('settings/people', [PeopleController::class, 'index'])->name('people.index');
+    Route::post('settings/people', [PeopleController::class, 'store'])->name('people.store');
+    Route::patch('settings/people/{member}', [PeopleController::class, 'update'])->name('people.update');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {
