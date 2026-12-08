@@ -47,7 +47,7 @@ export function Page({
     children: ReactNode;
 }) {
     return (
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 md:px-8">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 2xl:max-w-[1760px]">
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div className="max-w-3xl">
                     <p className="text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase">

@@ -1,6 +1,6 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Page, Panel, StatusPill } from '@/components/meridian/ui';
-import { labelOf } from '@/lib/crm';
+import { controlClass, labelOf } from '@/lib/crm';
 
 type Item = {
     id: number;
@@ -24,10 +24,29 @@ type Person = {
     tests: Item[];
     certifications: Item[];
     leads: Item[];
+    manager_id: number | null;
+    manager_name: string | null;
+    abilities: Record<string, { view: boolean; write: boolean }>;
+};
+
+const moduleLabels: Record<string, string> = {
+    dashboard: 'Dashboard',
+    leads: 'Leads',
+    customers: 'Customers',
+    projects: 'Projects',
+    testing: 'Testing',
+    labs: 'Labs',
+    certifications: 'Certifications',
+    team: 'Team',
+    finance: 'Finance',
+    knowledge: 'Knowledge',
+    seo: 'SEO',
+    operations: 'Operations',
 };
 
 export default function TeamIndex({ people }: { people: Person[] }) {
-    const { catalog } = usePage().props;
+    const { catalog, auth } = usePage().props;
+    const director = auth.user?.role === 'director';
 
     return (
         <>
@@ -35,9 +54,9 @@ export default function TeamIndex({ people }: { people: Person[] }) {
             <Page
                 eyebrow="Company"
                 title="Who is carrying the work"
-                description="Open tasks, tests, certification files and leads against each person's week."
+                description="Each profile shows the role, what that person may open or change, and the team they report to."
             >
-                <div className="grid gap-4 xl:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
                     {people.map((person) => (
                         <Panel key={person.id} className="p-4">
                             <div className="flex items-start justify-between gap-3">
@@ -77,6 +96,82 @@ export default function TeamIndex({ people }: { people: Person[] }) {
                                     {person.capacity_hours}h
                                 </p>
                             </div>
+                            <p className="mt-3 text-xs text-muted-foreground">
+                                Reports to {person.manager_name ?? 'nobody'}
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-1">
+                                {Object.entries(person.abilities)
+                                    .filter(([, access]) => access.view)
+                                    .map(([module, access]) => (
+                                        <span
+                                            key={module}
+                                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${access.write ? 'bg-[#e3f9ef] text-[#007a47]' : 'bg-[#eaf2ff] text-[#2563c9]'}`}
+                                        >
+                                            {moduleLabels[module] ?? module}{' '}
+                                            {access.write ? 'edit' : 'view'}
+                                        </span>
+                                    ))}
+                            </div>
+                            {director ? (
+                                <form
+                                    className="mt-3 grid gap-2 sm:grid-cols-2"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        const data = new FormData(
+                                            event.currentTarget,
+                                        );
+                                        router.patch(`/team/${person.id}`, {
+                                            role: data.get('role'),
+                                            title: data.get('title') || null,
+                                            manager_id:
+                                                data.get('manager_id') || null,
+                                        });
+                                    }}
+                                >
+                                    <select
+                                        name="role"
+                                        defaultValue={person.role}
+                                        className={controlClass}
+                                    >
+                                        {Object.entries(catalog.roles).map(
+                                            ([value, label]) => (
+                                                <option
+                                                    key={value}
+                                                    value={value}
+                                                >
+                                                    {label}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                    <select
+                                        name="manager_id"
+                                        defaultValue={person.manager_id ?? ''}
+                                        className={controlClass}
+                                    >
+                                        <option value="">No manager</option>
+                                        {people
+                                            .filter(
+                                                (other) =>
+                                                    other.id !== person.id,
+                                            )
+                                            .map((other) => (
+                                                <option
+                                                    key={other.id}
+                                                    value={other.id}
+                                                >
+                                                    {other.name}
+                                                </option>
+                                            ))}
+                                    </select>
+                                    <button
+                                        type="submit"
+                                        className="rounded-md bg-[#225175] px-3 py-2 text-xs font-semibold text-white sm:col-span-2"
+                                    >
+                                        Save profile
+                                    </button>
+                                </form>
+                            ) : null}
                             <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
                                 <div
                                     className="h-2 rounded-full"

@@ -35,9 +35,19 @@ return [
     'roles' => [
         'director' => 'Director',
         'manager' => 'Engagement manager',
+        'operations_manager' => 'Operations manager',
+        'operations_executive' => 'Operations executive',
         'consultant' => 'Consultant',
         'finance' => 'Finance',
+        'hr' => 'HR',
+        'seo' => 'SEO',
         'lab_coordinator' => 'Lab coordinator',
+    ],
+
+    'seo_statuses' => [
+        'planned' => 'Planned',
+        'doing' => 'Doing',
+        'done' => 'Done',
     ],
 
     'lead_stages' => [

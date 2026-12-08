@@ -85,7 +85,7 @@ export default function PublicQuotation({
                         notes={quotation.notes ?? ''}
                         terms={quotation.terms ?? ''}
                         customer={quotation.customer}
-                        preparedBy={quotation.prepared_by ?? undefined}
+                        forCustomer
                         lines={quotation.lines}
                     />
                     <section className="no-print mt-4 rounded-xl border bg-white p-5 shadow-sm">

@@ -64,6 +64,7 @@ class HandleInertiaRequests extends Middleware
                 'service_documents' => Catalog::serviceDocuments(),
                 'knowledge_categories' => Catalog::knowledgeCategories(),
                 'roles' => Catalog::map('roles'),
+                'seo_statuses' => Catalog::map('seo_statuses'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

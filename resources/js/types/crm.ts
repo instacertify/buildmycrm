@@ -46,6 +46,7 @@ export type Catalog = {
     service_documents: Record<string, Record<string, string[]>>;
     knowledge_categories: string[];
     roles: Record<string, string>;
+    seo_statuses: Record<string, string>;
 };
 
 export type Person = {

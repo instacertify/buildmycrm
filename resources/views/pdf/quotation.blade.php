@@ -16,8 +16,10 @@
         table { width: 100%; border-collapse: collapse; }
         .meta td { vertical-align: top; padding: 2px 0; }
         .box { border: 1px solid #e4e7ec; padding: 10px 12px; }
-        .lines th { text-align: left; font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; color: #225175; border-bottom: 1.5px solid #225175; padding: 6px 4px; }
+        .lines { table-layout: fixed; }
+        .lines th { text-align: left; font-size: 8px; letter-spacing: 0.6px; text-transform: uppercase; color: #225175; border-bottom: 1.5px solid #225175; padding: 6px 4px; }
         .lines td { border-bottom: 1px solid #eceff3; padding: 7px 4px; vertical-align: top; }
+        .num { text-align: right; white-space: nowrap; }
         .right { text-align: right; }
         .totals td { padding: 3px 4px; }
         .grand { font-size: 13px; font-weight: bold; color: #225175; }
@@ -62,33 +64,20 @@
         </tr>
     </table>
 
-    <table style="margin-top: 16px;">
-        <tr>
-            <td style="width: 58%; padding-right: 12px;">
-                <div class="box">
-                    <div class="label">Prepared for</div>
-                    <div style="font-size: 13px; font-weight: bold; margin-top: 4px;">{{ $customer?->legal_name }}</div>
-                    <div class="muted">
-                        @if ($customer?->brand_name && $customer->brand_name !== $customer->legal_name)
-                            {{ $customer->brand_name }}<br>
-                        @endif
-                        {{ $customer?->address_line }}<br>
-                        {{ collect([$customer?->city, $customer?->state, $customer?->pin])->filter()->implode(', ') }}
-                        @if ($customer?->gstin)
-                            <br>GSTIN {{ $customer->gstin }}
-                        @endif
-                    </div>
-                </div>
-            </td>
-            <td>
-                <div class="box">
-                    <div class="label">Prepared by</div>
-                    <div style="margin-top: 4px; font-weight: bold;">{{ $quotation->owner?->name ?? ($firm['signatory'] ?? '') }}</div>
-                    <div class="muted">{{ $firm['tagline'] ?? '' }}</div>
-                </div>
-            </td>
-        </tr>
-    </table>
+    <div class="box" style="margin-top: 16px;">
+        <div class="label">Prepared for</div>
+        <div style="font-size: 13px; font-weight: bold; margin-top: 4px;">{{ $customer?->legal_name }}</div>
+        <div class="muted">
+            @if ($customer?->brand_name && $customer->brand_name !== $customer->legal_name)
+                {{ $customer->brand_name }}<br>
+            @endif
+            {{ $customer?->address_line }}<br>
+            {{ collect([$customer?->city, $customer?->state, $customer?->pin])->filter()->implode(', ') }}
+            @if ($customer?->gstin)
+                <br>GSTIN {{ $customer->gstin }}
+            @endif
+        </div>
+    </div>
 
     <div style="margin: 16px 0 8px; font-size: 12px;">
         <span class="label">Subject</span><br>
@@ -111,14 +100,14 @@
     <table class="lines">
         <thead>
             <tr>
-                <th style="width: 28px;">#</th>
-                <th>Description</th>
-                <th>Standard</th>
-                <th>Laboratory</th>
-                <th class="right">TAT</th>
-                <th class="right">Qty</th>
-                <th class="right">Rate</th>
-                <th class="right">Amount</th>
+                <th style="width: 6%;">#</th>
+                <th style="width: 32%;">Description</th>
+                <th style="width: 14%;">Standard</th>
+                <th style="width: 16%;">Laboratory</th>
+                <th class="num" style="width: 8%;">TAT</th>
+                <th class="num" style="width: 7%;">Qty</th>
+                <th class="num" style="width: 8%;">Rate</th>
+                <th class="num" style="width: 9%;">Amount</th>
             </tr>
         </thead>
         <tbody>
@@ -133,10 +122,10 @@
                     </td>
                     <td>{{ $item->standard?->code ?? '—' }}</td>
                     <td>{{ $item->lab?->name ?? '—' }}</td>
-                    <td class="right">{{ $item->tat_days ? $item->tat_days.' d' : '—' }}</td>
-                    <td class="right">{{ rtrim(rtrim(number_format((float) $item->qty, 2, '.', ''), '0'), '.') }}</td>
-                    <td class="right">{{ \App\Support\Money::inr((float) $item->unit_price) }}</td>
-                    <td class="right">{{ \App\Support\Money::inr((float) $item->amount) }}</td>
+                    <td class="num">{{ $item->tat_days ? $item->tat_days.' d' : '—' }}</td>
+                    <td class="num">{{ rtrim(rtrim(number_format((float) $item->qty, 2, '.', ''), '0'), '.') }}</td>
+                    <td class="num">{{ \App\Support\Money::inr((float) $item->unit_price) }}</td>
+                    <td class="num">{{ \App\Support\Money::inr((float) $item->amount) }}</td>
                 </tr>
             @endforeach
         </tbody>

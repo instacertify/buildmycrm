@@ -11,11 +11,13 @@ use App\Http\Controllers\KnowledgeController;
 use App\Http\Controllers\LabController;
 use App\Http\Controllers\LeadController;
 use App\Http\Controllers\LibraryController;
+use App\Http\Controllers\OperationsController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\QuotationShareController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\SampleController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SeoController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TestOrderController;
 use App\Http\Controllers\TestRequestShareController;
@@ -84,6 +86,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('certification-steps/{step}', [CertificationController::class, 'updateStep'])->name('certifications.steps.update');
 
     Route::get('team', [TeamController::class, 'index'])->name('team.index');
+    Route::patch('team/{member}', [TeamController::class, 'update'])->name('team.update');
+    Route::get('operations', [OperationsController::class, 'index'])->name('operations.index');
+    Route::get('seo', [SeoController::class, 'index'])->name('seo.index');
+    Route::post('seo', [SeoController::class, 'store'])->name('seo.store');
+    Route::patch('seo/{seoEntry}', [SeoController::class, 'update'])->name('seo.update');
     Route::get('calendar', [CalendarController::class, 'index'])->name('calendar.index');
 
     Route::get('library', [LibraryController::class, 'index'])->name('library.index');

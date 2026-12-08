@@ -174,14 +174,17 @@ export function AppSidebarHeader({
     ].filter((item) => item.allowed);
 
     return (
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-sidebar-border/40 bg-white/95 px-4 backdrop-blur transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 md:px-6">
+        <header className="sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-sidebar-border/40 bg-white/95 px-3 py-2 backdrop-blur sm:gap-3 sm:px-4 md:px-6">
             <div className="flex min-w-0 items-center gap-2">
                 <SidebarTrigger className="-ml-1" />
                 <Breadcrumbs breadcrumbs={breadcrumbs} />
             </div>
 
-            <div className="flex items-center gap-2">
-                <div ref={containerRef} className="relative w-56 sm:w-80">
+            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                <div
+                    ref={containerRef}
+                    className="relative min-w-0 flex-1 sm:w-72 sm:flex-none lg:w-96"
+                >
                     <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                     <input
                         ref={inputRef}

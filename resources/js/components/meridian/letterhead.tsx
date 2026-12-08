@@ -50,6 +50,7 @@ export function Letterhead({
     customer,
     lines,
     preparedBy,
+    forCustomer = false,
 }: {
     number?: string;
     issueDate?: string;
@@ -71,6 +72,7 @@ export function Letterhead({
     } | null;
     lines: LetterLine[];
     preparedBy?: string;
+    forCustomer?: boolean;
 }) {
     const { firm } = usePage().props;
     const totals = quoteTotals(
@@ -102,8 +104,8 @@ export function Letterhead({
         <article className="overflow-hidden rounded-lg bg-white text-[12px] text-[#0d2538] shadow-[0_18px_50px_rgba(13,37,56,0.08)]">
             <div className="h-1.5 bg-[#225175]" />
             <div className="h-1 bg-[#ef6a24]" />
-            <div className="space-y-5 p-7">
-                <div className="flex items-start justify-between gap-6">
+            <div className="space-y-5 p-4 sm:p-7">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
                     <div>
                         <img
                             src="/brand/instacertify-logo.png"
@@ -122,7 +124,7 @@ export function Letterhead({
                             {firm.phone} · {firm.email}
                         </p>
                     </div>
-                    <div className="w-48 text-right">
+                    <div className="text-left sm:w-48 sm:text-right">
                         <p className="text-sm font-semibold tracking-[0.22em] text-[#225175]">
                             QUOTATION
                         </p>
@@ -155,7 +157,9 @@ export function Letterhead({
                     </div>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div
+                    className={`grid gap-3 ${forCustomer ? '' : 'sm:grid-cols-2'}`}
+                >
                     <div className="rounded-md border border-[#e4e7ec] p-3">
                         <p className="text-[10px] tracking-[0.14em] text-[#7b8694] uppercase">
                             Prepared for
@@ -185,17 +189,19 @@ export function Letterhead({
                             ) : null}
                         </p>
                     </div>
-                    <div className="rounded-md border border-[#e4e7ec] p-3">
-                        <p className="text-[10px] tracking-[0.14em] text-[#7b8694] uppercase">
-                            Prepared by
-                        </p>
-                        <p className="mt-1 font-semibold">
-                            {preparedBy ?? firm.signatory}
-                        </p>
-                        <p className="text-[11px] text-[#5c6775]">
-                            {firm.tagline}
-                        </p>
-                    </div>
+                    {forCustomer ? null : (
+                        <div className="rounded-md border border-[#e4e7ec] p-3">
+                            <p className="text-[10px] tracking-[0.14em] text-[#7b8694] uppercase">
+                                Prepared by
+                            </p>
+                            <p className="mt-1 font-semibold">
+                                {preparedBy ?? firm.signatory}
+                            </p>
+                            <p className="text-[11px] text-[#5c6775]">
+                                {firm.tagline}
+                            </p>
+                        </div>
+                    )}
                 </div>
 
                 <div>
@@ -227,51 +233,66 @@ export function Letterhead({
                     ) : null}
                 </div>
 
-                <table className="w-full border-collapse">
-                    <thead>
-                        <tr className="border-b-2 border-[#225175] text-left text-[9px] tracking-[0.12em] text-[#225175] uppercase">
-                            <th className="py-2 pr-2">#</th>
-                            <th className="py-2 pr-2">Description</th>
-                            <th className="py-2 pr-2">Standard</th>
-                            <th className="py-2 pr-2">Laboratory</th>
-                            <th className="py-2 text-right">Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {lines
-                            .filter((line) => line.description)
-                            .map((line, index) => (
-                                <tr
-                                    key={`${line.description}-${index}`}
-                                    className="border-b border-[#eceff3]"
-                                >
-                                    <td className="py-2 pr-2">{index + 1}</td>
-                                    <td className="py-2 pr-2">
-                                        <span>{line.description}</span>
-                                        {line.destination &&
-                                        line.destination !==
-                                            'Payable to Instacertify' ? (
-                                            <span className="block text-[10px] text-[#5c6775]">
-                                                {line.destination}
-                                            </span>
-                                        ) : null}
-                                    </td>
-                                    <td className="py-2 pr-2">
-                                        {line.standard || '—'}
-                                    </td>
-                                    <td className="py-2 pr-2">
-                                        {line.lab || '—'}
-                                    </td>
-                                    <td className="py-2 text-right font-mono">
-                                        {inr(
-                                            (Number(line.qty) || 0) *
-                                                (Number(line.unit_price) || 0),
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                    </tbody>
-                </table>
+                <div className="overflow-x-auto">
+                    <table className="w-full min-w-[640px] table-fixed border-collapse">
+                        <thead>
+                            <tr className="border-b-2 border-[#225175] text-left text-[9px] tracking-[0.12em] text-[#225175] uppercase">
+                                <th className="w-[6%] py-2 pr-2">#</th>
+                                <th className="w-[34%] py-2 pr-2">
+                                    Description
+                                </th>
+                                <th className="w-[16%] py-2 pr-2">Standard</th>
+                                <th className="w-[18%] py-2 pr-2">
+                                    Laboratory
+                                </th>
+                                <th className="w-[8%] py-2 text-right">Qty</th>
+                                <th className="w-[18%] py-2 text-right">
+                                    Amount
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {lines
+                                .filter((line) => line.description)
+                                .map((line, index) => (
+                                    <tr
+                                        key={`${line.description}-${index}`}
+                                        className="border-b border-[#eceff3]"
+                                    >
+                                        <td className="py-2 pr-2">
+                                            {index + 1}
+                                        </td>
+                                        <td className="py-2 pr-2">
+                                            <span>{line.description}</span>
+                                            {line.destination &&
+                                            line.destination !==
+                                                'Payable to Instacertify' ? (
+                                                <span className="block text-[10px] text-[#5c6775]">
+                                                    {line.destination}
+                                                </span>
+                                            ) : null}
+                                        </td>
+                                        <td className="py-2 pr-2">
+                                            {line.standard || '—'}
+                                        </td>
+                                        <td className="py-2 pr-2">
+                                            {line.lab || '—'}
+                                        </td>
+                                        <td className="py-2 text-right font-mono tabular-nums">
+                                            {line.qty || '—'}
+                                        </td>
+                                        <td className="py-2 text-right font-mono tabular-nums">
+                                            {inr(
+                                                (Number(line.qty) || 0) *
+                                                    (Number(line.unit_price) ||
+                                                        0),
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                        </tbody>
+                    </table>
+                </div>
 
                 <div className="grid gap-4 sm:grid-cols-[1.4fr_0.8fr]">
                     <div>
