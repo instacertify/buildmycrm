@@ -351,6 +351,12 @@ export default function QuotePage({
     const matchingTemplates = useMemo(() => {
         const needle = formatQuery.trim().toLowerCase();
         return templates.filter((item) => {
+            const exact = needle !== '' && item.name.toLowerCase() === needle;
+
+            if (exact) {
+                return true;
+            }
+
             if (formatKind !== 'all' && item.kind !== formatKind) return false;
             if (!needle) return true;
             return [item.name, item.family ?? '', item.standard ?? '']
@@ -379,7 +385,7 @@ export default function QuotePage({
             return;
         }
 
-        const kind = formatKind === 'all' ? 'other' : formatKind;
+        const kind = formatKind === 'all' ? 'consulting' : formatKind;
 
         router.post(
             '/library',
@@ -793,6 +799,14 @@ export default function QuotePage({
                                 aria-label="Select quotation format"
                                 value={values.quotation_template_id ?? ''}
                                 onChange={(event) => {
+                                    if (
+                                        event.target.value === '__new_format__'
+                                    ) {
+                                        addFormat();
+
+                                        return;
+                                    }
+
                                     const chosen = templates.find(
                                         (item) =>
                                             String(item.id) ===
@@ -813,12 +827,25 @@ export default function QuotePage({
                                             : ''}
                                     </option>
                                 ))}
+                                {formatOffer ? (
+                                    <option value="__new_format__">
+                                        Add “{formatOffer}” to the library
+                                    </option>
+                                ) : null}
                             </select>
                         </div>
                         {formatOffer ? (
                             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-[#ef6a24] bg-white px-3 py-2">
                                 <p className="text-sm">
-                                    “{formatOffer}” is not in the library.
+                                    “{formatOffer}” is not in the library. It
+                                    will be filed under{' '}
+                                    {formatKind === 'all' ||
+                                    formatKind === 'consulting'
+                                        ? 'consulting'
+                                        : formatKind === 'other'
+                                          ? 'something else'
+                                          : formatKind}
+                                    .
                                 </p>
                                 <Button
                                     type="button"
