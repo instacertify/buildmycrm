@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import type { CSSProperties, ReactNode } from 'react';
 import { statusColor } from '@/components/meridian/board-ui';
 import { cn } from '@/lib/utils';
@@ -130,7 +131,7 @@ export function Metric({
     return (
         <Panel
             className="p-4 transition hover:border-[#225175]/35"
-            {...(accent ? {} : {})}
+            style={accent ? { borderTop: `4px solid ${accent}` } : undefined}
         >
             <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
@@ -150,5 +151,34 @@ export function Metric({
                 <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
             ) : null}
         </Panel>
+    );
+}
+
+export function ColorTile({
+    href,
+    tone,
+    kicker,
+    title,
+    meta,
+}: {
+    href: string;
+    tone: string;
+    kicker: string;
+    title: string;
+    meta?: string;
+}) {
+    const color = statusColor(tone);
+
+    return (
+        <Link
+            href={href}
+            className={`block rounded-xl px-3 py-3 shadow-xs ${color.bg} ${color.text}`}
+        >
+            <p className="font-mono text-[11px] font-semibold opacity-80">
+                {kicker}
+            </p>
+            <p className="mt-1 text-sm font-semibold">{title}</p>
+            {meta ? <p className="mt-1 text-xs opacity-80">{meta}</p> : null}
+        </Link>
     );
 }

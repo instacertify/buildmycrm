@@ -27,6 +27,9 @@ type Offer = {
     standard_title: string | null;
     price: number;
     tat_days: number;
+    accredited?: boolean;
+    sample_note?: string | null;
+    lab_city?: string | null;
 };
 type Order = {
     id: number;
@@ -42,6 +45,9 @@ type Order = {
     standard?: { code: string; title: string } | null;
     lab?: { name: string; city: string } | null;
     owner?: { name: string } | null;
+    ask_url?: string | null;
+    product_name?: string | null;
+    product_received?: boolean;
 };
 
 const schema = z.object({
@@ -53,6 +59,7 @@ const schema = z.object({
     owner_id: z.coerce.number().int().positive(),
     sample_code: z.string().optional(),
     due_on: z.string().optional(),
+    print_labels: z.boolean().optional(),
 });
 
 export default function TestingIndex({
@@ -88,11 +95,12 @@ export default function TestingIndex({
             customer_id: initialCustomer || customers[0]?.id || 0,
             project_id: initialProject,
             standard_id: offers[0]?.standard_id ?? 0,
-            lab_id: 0,
-            quoted_price: 0,
+            lab_id: offers[0]?.lab_id ?? 0,
+            quoted_price: offers[0]?.price ?? 0,
             owner_id: auth.user?.id ?? people[0]?.id ?? 1,
             sample_code: '',
             due_on: '',
+            print_labels: true,
         },
     });
     const standardId = Number(form.watch('standard_id'));
@@ -179,6 +187,38 @@ export default function TestingIndex({
                 ),
             },
             {
+                id: 'trace',
+                header: 'Trace',
+                cell: ({ row }) => (
+                    <div className="flex flex-col gap-1 text-xs">
+                        <Link
+                            href={`/testing/${row.original.id}/labels`}
+                            className="font-semibold text-[#225175] hover:underline"
+                        >
+                            Barcode
+                        </Link>
+                        <button
+                            type="button"
+                            className="text-left font-semibold text-[#ef6a24]"
+                            onClick={() =>
+                                router.post(
+                                    `/testing/${row.original.id}/share`,
+                                    {},
+                                    { preserveScroll: true },
+                                )
+                            }
+                        >
+                            Ask customer
+                        </button>
+                        {row.original.product_name ? (
+                            <span className="text-muted-foreground">
+                                {row.original.product_name}
+                            </span>
+                        ) : null}
+                    </div>
+                ),
+            },
+            {
                 accessorKey: 'lab_cost',
                 header: 'Lab',
                 cell: ({ row }) => (
@@ -261,6 +301,7 @@ export default function TestingIndex({
                                     lab_cost:
                                         offer?.price ?? values.quoted_price,
                                     due_on: values.due_on || null,
+                                    print_labels: values.print_labels ?? false,
                                 },
                                 { onSuccess: () => setOpen(false) },
                             );
@@ -367,6 +408,58 @@ export default function TestingIndex({
                                 ))}
                             </select>
                         </Field>
+                        <div className="grid gap-2">
+                            <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                Labs that run this test
+                            </p>
+                            {choices.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                    No laboratory in the test library runs this
+                                    standard yet.
+                                </p>
+                            ) : (
+                                choices.map((offer) => {
+                                    const selected =
+                                        Number(form.watch('lab_id')) ===
+                                        offer.lab_id;
+
+                                    return (
+                                        <button
+                                            key={offer.id}
+                                            type="button"
+                                            className={`rounded-lg border px-3 py-2 text-left ${selected ? 'border-[#ef6a24] bg-[#fff4e2]' : 'bg-white'}`}
+                                            onClick={() => {
+                                                form.setValue(
+                                                    'lab_id',
+                                                    offer.lab_id,
+                                                );
+                                                form.setValue(
+                                                    'quoted_price',
+                                                    offer.price,
+                                                );
+                                            }}
+                                        >
+                                            <span className="text-sm font-semibold">
+                                                {offer.lab_name}
+                                            </span>
+                                            <span className="mt-1 block text-xs text-muted-foreground">
+                                                {offer.lab_city
+                                                    ? `${offer.lab_city} · `
+                                                    : ''}
+                                                {inr(offer.price)} ·{' '}
+                                                {offer.tat_days} days
+                                                {offer.accredited
+                                                    ? ' · accredited'
+                                                    : ''}
+                                                {offer.sample_note
+                                                    ? ` · ${offer.sample_note}`
+                                                    : ''}
+                                            </span>
+                                        </button>
+                                    );
+                                })
+                            )}
+                        </div>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field label="Client price">
                                 <Input
@@ -399,6 +492,20 @@ export default function TestingIndex({
                                 </select>
                             </Field>
                         </div>
+                        <label className="flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={form.watch('print_labels') ?? false}
+                                onChange={(event) =>
+                                    form.setValue(
+                                        'print_labels',
+                                        event.target.checked,
+                                    )
+                                }
+                            />
+                            Print a barcode for this sample, marked with the TRF
+                            number
+                        </label>
                         <Button type="submit">Place with the laboratory</Button>
                     </form>
                 </DialogContent>

@@ -51,7 +51,7 @@
                 </div>
             </td>
             <td style="width: 42%;">
-                <div class="doc">TAX INVOICE</div>
+                <div class="doc">{{ $invoice->kind === 'proforma' ? 'PROFORMA INVOICE' : 'TAX INVOICE' }}</div>
                 <table class="meta" style="margin-top: 8px;">
                     <tr><td class="label">Number</td><td class="right">{{ $invoice->number }}</td></tr>
                     <tr><td class="label">Issued</td><td class="right">{{ $invoice->issue_date?->format('d M Y') }}</td></tr>

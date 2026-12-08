@@ -11,6 +11,9 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $number
+ * @property string $kind
+ * @property string|null $zoho_invoice_id
+ * @property string|null $zoho_invoice_number
  * @property int $customer_id
  * @property int|null $quotation_id
  * @property string $status
@@ -37,7 +40,8 @@ use Illuminate\Support\Carbon;
 class Invoice extends Model
 {
     protected $fillable = [
-        'number', 'customer_id', 'quotation_id', 'status', 'issue_date', 'due_date',
+        'number', 'kind', 'customer_id', 'quotation_id', 'status', 'issue_date', 'due_date',
+        'zoho_invoice_id', 'zoho_invoice_number',
         'subtotal', 'tax_amount', 'total', 'amount_paid', 'notes',
         'place_of_supply', 'gst_code', 'supply_kind',
         'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',

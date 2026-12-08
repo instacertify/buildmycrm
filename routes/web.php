@@ -18,6 +18,7 @@ use App\Http\Controllers\SampleController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TestOrderController;
+use App\Http\Controllers\TestRequestShareController;
 use App\Http\Controllers\WorkCategoryController;
 use App\Models\DriveNode;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +29,8 @@ Route::middleware('throttle:30,1')->group(function () {
     Route::get('q/{token}', [QuotationShareController::class, 'show'])->name('quotations.public');
     Route::post('q/{token}', [QuotationShareController::class, 'decide'])->name('quotations.decide');
     Route::get('q/{token}/pdf', [QuotationShareController::class, 'pdf'])->name('quotations.public.pdf');
+    Route::get('t/{token}', [TestRequestShareController::class, 'show'])->name('testing.public');
+    Route::post('t/{token}', [TestRequestShareController::class, 'store'])->name('testing.product');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -66,6 +69,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('testing', [TestOrderController::class, 'index'])->name('testing.index');
     Route::post('testing', [TestOrderController::class, 'store'])->name('testing.store');
     Route::patch('testing/{testOrder}', [TestOrderController::class, 'update'])->name('testing.update');
+    Route::post('testing/{testOrder}/share', [TestOrderController::class, 'share'])->name('testing.share');
+    Route::get('testing/{testOrder}/labels', [TestOrderController::class, 'labels'])->name('testing.labels');
+    Route::post('testing/{testOrder}/labels', [TestOrderController::class, 'addLabel'])->name('testing.labels.store');
 
     Route::get('labs', [LabController::class, 'index'])->name('labs.index');
     Route::post('labs', [LabController::class, 'store'])->name('labs.store');
@@ -105,6 +111,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('finance/quotations/{quotation}', [FinanceController::class, 'updateQuote'])->name('quotations.update');
     Route::get('finance/quotations/{quotation}/pdf', [FinanceController::class, 'pdf'])->name('quotations.pdf');
     Route::post('finance/quotations/{quotation}/file', [FinanceController::class, 'fileQuote'])->name('quotations.file');
+    Route::post('finance/quotations/{quotation}/zoho', [FinanceController::class, 'zohoEstimate'])->name('quotations.zoho');
+    Route::post('finance/quotations/{quotation}/proforma', [FinanceController::class, 'proformaFromQuote'])->name('quotations.proforma');
     Route::post('finance/quotations/{quotation}/invoice', [FinanceController::class, 'invoiceFromQuote'])->name('quotations.invoice');
     Route::get('finance/invoices/{invoice}/pdf', [FinanceController::class, 'invoicePdf'])->name('invoices.pdf');
     Route::post('finance/payments', [FinanceController::class, 'storePayment'])->name('payments.store');

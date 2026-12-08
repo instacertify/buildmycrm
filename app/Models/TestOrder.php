@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,6 +24,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $report_on
  * @property int|null $owner_id
  * @property string|null $notes
+ * @property string|null $share_token
+ * @property Carbon|null $product_shared_at
+ * @property Carbon|null $product_received_at
+ * @property array<string, string>|null $product
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -31,7 +36,13 @@ class TestOrder extends Model
     protected $fillable = [
         'code', 'customer_id', 'project_id', 'standard_id', 'lab_id', 'status', 'sample_code',
         'sample_condition', 'quoted_price', 'lab_cost', 'received_on', 'due_on', 'report_on', 'owner_id', 'notes',
+        'share_token', 'product_shared_at', 'product_received_at', 'product',
     ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = ['share_token'];
 
     /**
      * @return array<string, string>
@@ -44,6 +55,9 @@ class TestOrder extends Model
             'received_on' => 'date',
             'due_on' => 'date',
             'report_on' => 'date',
+            'product_shared_at' => 'datetime',
+            'product_received_at' => 'datetime',
+            'product' => 'array',
         ];
     }
 
@@ -85,5 +99,13 @@ class TestOrder extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * @return HasMany<Sample, $this>
+     */
+    public function samples(): HasMany
+    {
+        return $this->hasMany(Sample::class);
     }
 }
