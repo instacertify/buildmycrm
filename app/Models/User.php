@@ -26,6 +26,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int $capacity_hours
  * @property string $accent
  * @property int|null $manager_id
+ * @property array<string, string>|null $permissions
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -35,7 +36,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password', 'role', 'title', 'phone', 'capacity_hours', 'accent', 'manager_id'])]
+#[Fillable(['name', 'email', 'password', 'role', 'title', 'phone', 'capacity_hours', 'accent', 'manager_id', 'permissions'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
@@ -54,11 +55,26 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'two_factor_confirmed_at' => 'datetime',
             /* @end-chisel-2fa */
             'capacity_hours' => 'integer',
+            'permissions' => 'array',
         ];
     }
 
     public function canModule(string $module, bool $write = false): bool
     {
+        $override = $this->permissionLevel($module);
+
+        if ($override === 'none') {
+            return false;
+        }
+
+        if ($override === 'write') {
+            return true;
+        }
+
+        if ($override === 'read') {
+            return ! $write;
+        }
+
         $grants = self::grants()[$this->role] ?? self::grants()['consultant'];
 
         if (($grants['*'] ?? null) === 'write') {
@@ -79,7 +95,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
      */
     public function abilityList(): array
     {
-        $modules = ['dashboard', 'leads', 'customers', 'projects', 'testing', 'labs', 'certifications', 'team', 'finance', 'knowledge', 'seo', 'operations'];
+        $modules = array_keys(self::modules());
         $list = [];
 
         foreach ($modules as $module) {
@@ -130,6 +146,60 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function reports(): HasMany
     {
         return $this->hasMany(self::class, 'manager_id');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function modules(): array
+    {
+        return [
+            'dashboard' => 'Dashboard',
+            'leads' => 'Leads',
+            'customers' => 'Customers',
+            'projects' => 'Projects',
+            'testing' => 'Testing',
+            'labs' => 'Labs',
+            'certifications' => 'Certifications',
+            'team' => 'Team',
+            'finance' => 'Finance',
+            'knowledge' => 'Knowledge',
+            'seo' => 'SEO',
+            'operations' => 'Operations',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function preset(string $role): array
+    {
+        $grants = self::grants()[$role] ?? self::grants()['consultant'];
+        $preset = [];
+
+        foreach (array_keys(self::modules()) as $module) {
+            if (($grants['*'] ?? null) === 'write') {
+                $preset[$module] = 'write';
+
+                continue;
+            }
+
+            $level = $grants[$module] ?? 'none';
+            $preset[$module] = in_array($level, ['read', 'write'], true) ? $level : 'none';
+        }
+
+        return $preset;
+    }
+
+    private function permissionLevel(string $module): ?string
+    {
+        if (! is_array($this->permissions) || ! array_key_exists($module, $this->permissions)) {
+            return null;
+        }
+
+        $level = $this->permissions[$module];
+
+        return in_array($level, ['none', 'read', 'write'], true) ? $level : null;
     }
 
     /**

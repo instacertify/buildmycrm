@@ -32,6 +32,14 @@ return [
         'terms' => "1. Prices are in Indian rupees. GST is extra, split as CGST and SGST for a supply inside Uttar Pradesh and as IGST for a supply to any other state.\n2. This quotation is valid until the date stated and covers only the lines listed. It is not a tax invoice.\n3. Testing is placed with the named NABL partner laboratory. Sample freight, if not listed, is billed at actuals.\n4. Fifty percent is payable on acceptance. The balance is due before the report is released. TDS under section 194J, where the customer deducts it, is on the professional fee and not on the GST.\n5. Instacertify coordinates the engagement. Test reports are issued by the partner laboratory.",
     ],
 
+    'currencies' => [
+        'INR' => ['label' => 'Indian rupee', 'symbol' => '₹'],
+        'USD' => ['label' => 'US dollar', 'symbol' => '$'],
+        'EUR' => ['label' => 'Euro', 'symbol' => '€'],
+        'GBP' => ['label' => 'Pound sterling', 'symbol' => '£'],
+        'AED' => ['label' => 'UAE dirham', 'symbol' => 'AED'],
+    ],
+
     'roles' => [
         'director' => 'Director',
         'manager' => 'Engagement manager',

@@ -19,6 +19,29 @@ export function inr(value: number | string | null | undefined): string {
     }).format(Number.isFinite(amount) ? amount : 0);
 }
 
+export function money(
+    value: number | string | null | undefined,
+    currency?: string | null,
+): string {
+    const code = currency && currency !== '' ? currency : 'INR';
+    const amount = Number(value ?? 0);
+    const safe = Number.isFinite(amount) ? amount : 0;
+
+    if (code === 'INR') {
+        return inr(safe);
+    }
+
+    try {
+        return new Intl.NumberFormat('en-IN', {
+            style: 'currency',
+            currency: code,
+            maximumFractionDigits: 2,
+        }).format(safe);
+    } catch {
+        return `${code} ${safe.toFixed(2)}`;
+    }
+}
+
 export function formatDate(value?: string | null): string {
     if (!value) {
         return '—';

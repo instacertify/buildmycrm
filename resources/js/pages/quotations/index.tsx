@@ -9,7 +9,7 @@ import {
 import { Metric, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { formatDate, inr, useCan } from '@/lib/crm';
+import { formatDate, inr, money, useCan } from '@/lib/crm';
 
 type Row = {
     id: number;
@@ -29,6 +29,7 @@ type Row = {
     editable: boolean;
     share_url: string | null;
     decision_note: string | null;
+    currency?: string;
 };
 
 export default function QuotationsIndex({ quotations }: { quotations: Row[] }) {
@@ -164,7 +165,7 @@ export default function QuotationsIndex({ quotations }: { quotations: Row[] }) {
                 </div>
 
                 <div className="font-mono text-sm font-semibold">
-                    {inr(quote.total)}
+                    {money(quote.total, quote.currency)}
                     <span className="block font-sans text-[11px] font-normal text-muted-foreground">
                         Valid {formatDate(quote.valid_until)}
                     </span>

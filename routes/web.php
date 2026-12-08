@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentRequestController;
 use App\Http\Controllers\DriveController;
+use App\Http\Controllers\ExchangeRateController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\KnowledgeController;
 use App\Http\Controllers\LabController;
@@ -109,6 +110,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('quotations', [FinanceController::class, 'quotations'])->name('quotations.index');
     Route::get('finance', [FinanceController::class, 'index'])->name('finance.index');
+    Route::get('settings/exchange', [ExchangeRateController::class, 'index'])->name('exchange.index');
+    Route::post('settings/exchange', [ExchangeRateController::class, 'store'])->name('exchange.store');
+    Route::post('finance/zoho/sync', [FinanceController::class, 'syncBooks'])->name('finance.zoho.sync');
     Route::post('finance/quotations/{quotation}/share', [FinanceController::class, 'share'])->name('quotations.share');
     Route::patch('finance/quotations/{quotation}/status', [FinanceController::class, 'updateStatus'])->name('quotations.status');
     Route::post('finance/quotations/{quotation}/project', [FinanceController::class, 'projectFromQuote'])->name('quotations.project');

@@ -13,6 +13,7 @@ use App\Models\JournalLine;
 use App\Models\Lab;
 use App\Models\LabPrice;
 use App\Models\Lead;
+use App\Models\Payment;
 use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\QuotationTemplate;
@@ -161,8 +162,67 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('1800.00', $quotation->igst_amount);
         $this->assertSame('11800.00', $quotation->total);
 
+        config([
+            'services.zoho_books.organization_id' => '',
+            'services.zoho_books.client_id' => '',
+            'services.zoho_books.client_secret' => '',
+            'services.zoho_books.refresh_token' => '',
+        ]);
+        $this->actingAs($finance)->post(route('quotations.invoice', $quotation))->assertRedirect();
+        $this->assertSame(0, Invoice::query()->count());
+
+        config([
+            'services.zoho_books.organization_id' => 'org-1',
+            'services.zoho_books.client_id' => 'client',
+            'services.zoho_books.client_secret' => 'secret',
+            'services.zoho_books.refresh_token' => 'refresh',
+            'services.zoho_books.dc' => 'in',
+        ]);
+        Http::fake(function ($request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'oauth/v2/token')) {
+                return Http::response(['access_token' => 'token-1']);
+            }
+
+            if (str_contains($url, '/contacts') && $request->method() === 'GET') {
+                return Http::response(['contacts' => []]);
+            }
+
+            if (str_contains($url, '/contacts')) {
+                return Http::response(['contact' => ['contact_id' => 'contact-harbour']]);
+            }
+
+            if (str_contains($url, '/customerpayments')) {
+                return Http::response(['payment' => ['payment_id' => 'pay-1']]);
+            }
+
+            if (str_contains($url, '/invoices/inv-harbour')) {
+                return Http::response(['invoice' => [
+                    'invoice_id' => 'inv-harbour',
+                    'invoice_number' => 'INV-HARBOUR',
+                    'total' => 11800,
+                    'balance' => 0,
+                    'status' => 'paid',
+                ]]);
+            }
+
+            if (str_contains($url, '/invoices')) {
+                return Http::response(['invoice' => [
+                    'invoice_id' => 'inv-harbour',
+                    'invoice_number' => 'INV-HARBOUR',
+                    'total' => 11800,
+                    'balance' => 11800,
+                    'status' => 'sent',
+                ]]);
+            }
+
+            return Http::response(['message' => 'Unexpected '.$url], 500);
+        });
+
         $this->actingAs($finance)->post(route('quotations.invoice', $quotation))->assertRedirect();
         $invoice = Invoice::query()->firstOrFail();
+        $this->assertSame('inv-harbour', $invoice->zoho_invoice_id);
 
         $pdf = $this->actingAs($finance)->get(route('invoices.pdf', $invoice));
         $pdf->assertOk();
@@ -180,10 +240,8 @@ class MeridianOperationsTest extends TestCase
         $invoice->refresh();
         $this->assertSame('paid', $invoice->status);
         $this->assertSame('11800.00', $invoice->amount_paid);
-        $this->assertSame(
-            round((float) JournalLine::query()->sum('debit'), 2),
-            round((float) JournalLine::query()->sum('credit'), 2),
-        );
+        $this->assertSame('pay-1', Payment::query()->value('zoho_payment_id'));
+        $this->assertSame(0, JournalLine::query()->count());
     }
 
     public function test_customer_drive_stores_an_uploaded_file(): void
@@ -1470,5 +1528,179 @@ class MeridianOperationsTest extends TestCase
 
         $this->assertSame('Desk executive', $executive->fresh()?->title);
         $this->assertSame(1, SeoEntry::query()->count());
+    }
+
+    public function test_only_an_admin_can_create_a_person_and_choose_their_access(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+
+        $this->actingAs($consultant)->get(route('people.index'))->assertForbidden();
+        $this->actingAs($consultant)->post(route('people.store'), [])->assertForbidden();
+
+        $permissions = User::preset('consultant');
+        $permissions['leads'] = 'read';
+        $permissions['finance'] = 'none';
+
+        $this->actingAs($director)->post(route('people.store'), [
+            'name' => 'New Consultant',
+            'email' => 'new.consultant@meridian.test',
+            'password' => 'password1',
+            'password_confirmation' => 'password1',
+            'role' => 'consultant',
+            'permissions' => $permissions,
+        ])->assertRedirect();
+
+        $created = User::query()->where('email', 'new.consultant@meridian.test')->firstOrFail();
+        $this->assertTrue($created->canModule('leads'));
+        $this->assertFalse($created->canModule('leads', true));
+        $this->assertFalse($created->canModule('finance'));
+
+        $this->actingAs($created)->get(route('leads.index'))->assertOk();
+        $this->actingAs($created)->get(route('finance.index'))->assertForbidden();
+        $this->actingAs($director)->patch(route('people.update', $director), [
+            'name' => $director->name,
+            'email' => $director->email,
+            'role' => 'director',
+            'permissions' => User::preset('director'),
+        ])->assertForbidden();
+    }
+
+    public function test_a_quote_uses_the_weekly_exchange_rate_for_a_foreign_currency(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-442',
+            'legal_name' => 'Dollar Customer Private Limited',
+            'brand_name' => 'Dollar Customer',
+            'status' => 'active',
+            'state' => 'Maharashtra',
+            'gstin' => '27ABCDE1234F1Z5',
+        ]);
+        $payload = [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'currency' => 'USD',
+            'issue_date' => '2026-12-08',
+            'valid_until' => '2027-01-08',
+            'subject' => 'Dollar quotation',
+            'items' => [[
+                'description' => 'Coordination',
+                'qty' => 1,
+                'unit_price' => 100,
+            ]],
+        ];
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertSessionHasErrors('currency');
+        $this->actingAs($finance)->post(route('exchange.store'), [
+            'rates' => ['USD' => 84.5],
+        ])->assertForbidden();
+
+        $this->actingAs($director)->post(route('exchange.store'), [
+            'rates' => ['USD' => 84.5, 'EUR' => 92],
+        ])->assertRedirect();
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertRedirect();
+        $quotation = Quotation::query()->where('subject', 'Dollar quotation')->firstOrFail();
+        $this->assertSame('USD', $quotation->currency);
+        $this->assertSame('84.5000', $quotation->exchange_rate);
+        $this->assertSame('100.00', $quotation->subtotal);
+
+        config([
+            'services.zoho_books.organization_id' => 'org-1',
+            'services.zoho_books.client_id' => 'client',
+            'services.zoho_books.client_secret' => 'secret',
+            'services.zoho_books.refresh_token' => 'refresh',
+            'services.zoho_books.dc' => 'in',
+        ]);
+        Http::fake(function ($request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'oauth')) {
+                return Http::response(['access_token' => 'token-1']);
+            }
+
+            if (str_contains($url, '/contacts') && $request->method() === 'GET') {
+                return Http::response(['contacts' => []]);
+            }
+
+            if (str_contains($url, '/contacts')) {
+                return Http::response(['contact' => ['contact_id' => 'contact-dollar']]);
+            }
+
+            if (str_contains($url, '/invoices/')) {
+                return Http::response(['invoice' => ['invoice_id' => 'inv-dollar', 'invoice_number' => 'INV-DOLLAR']]);
+            }
+
+            if (str_contains($url, '/invoices')) {
+                return Http::response(['invoice' => ['invoice_id' => 'inv-dollar', 'invoice_number' => 'INV-DOLLAR']]);
+            }
+
+            return Http::response(['message' => 'Unexpected '.$url], 500);
+        });
+
+        $this->actingAs($finance)->post(route('quotations.invoice', $quotation))->assertRedirect();
+        $invoice = Invoice::query()->where('quotation_id', $quotation->id)->firstOrFail();
+        $this->assertSame('8450.00', $invoice->subtotal);
+        $this->assertSame('inv-dollar', $invoice->zoho_invoice_id);
+    }
+
+    public function test_zoho_books_sync_brings_an_invoice_onto_the_customer(): void
+    {
+        config([
+            'services.zoho_books.organization_id' => 'org-1',
+            'services.zoho_books.client_id' => 'client',
+            'services.zoho_books.client_secret' => 'secret',
+            'services.zoho_books.refresh_token' => 'refresh',
+            'services.zoho_books.dc' => 'in',
+        ]);
+        Http::fake(function ($request) {
+            $url = $request->url();
+
+            if (str_contains($url, 'oauth')) {
+                return Http::response(['access_token' => 'token-1']);
+            }
+
+            if (str_contains($url, '/invoices')) {
+                return Http::response([
+                    'invoices' => [[
+                        'invoice_id' => 'inv-sync',
+                        'invoice_number' => 'INV-SYNC',
+                        'customer_id' => 'contact-sync',
+                        'date' => '2026-12-08',
+                        'total' => 5000,
+                        'balance' => 5000,
+                        'status' => 'sent',
+                        'sub_total' => 4237.29,
+                        'tax_total' => 762.71,
+                    ]],
+                    'page_context' => ['has_more_page' => false],
+                ]);
+            }
+
+            if (str_contains($url, '/customerpayments')) {
+                return Http::response([
+                    'customerpayments' => [],
+                    'page_context' => ['has_more_page' => false],
+                ]);
+            }
+
+            return Http::response(['message' => 'Unexpected '.$url], 500);
+        });
+
+        $finance = User::factory()->create(['role' => 'finance']);
+        Customer::query()->create([
+            'code' => 'CUS-26-443',
+            'legal_name' => 'Synced Books Private Limited',
+            'brand_name' => 'Synced Books',
+            'status' => 'active',
+            'zoho_contact_id' => 'contact-sync',
+        ]);
+
+        $this->actingAs($finance)->post(route('finance.zoho.sync'))->assertRedirect();
+        $invoice = Invoice::query()->where('zoho_invoice_id', 'inv-sync')->firstOrFail();
+        $this->assertSame('INV-SYNC', $invoice->number);
+        $this->assertSame('5000.00', $invoice->total);
     }
 }

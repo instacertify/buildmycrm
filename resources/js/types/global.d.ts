@@ -16,6 +16,13 @@ declare module '@inertiajs/core' {
             abilities: Abilities;
             firm: Firm;
             catalog: Catalog;
+            exchange: {
+                week_start: string;
+                week_label: string;
+                rates: Record<string, number>;
+                missing: string[];
+                currencies: Record<string, { label: string; symbol: string }>;
+            };
             [key: string]: unknown;
         };
     }

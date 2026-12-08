@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import {
     formatDate,
     indianGst,
-    inr,
+    money,
     quoteTotals,
     rupeesInWords,
 } from '@/lib/crm';
@@ -51,6 +51,8 @@ export function Letterhead({
     lines,
     preparedBy,
     forCustomer = false,
+    currency = 'INR',
+    exchangeRate,
 }: {
     number?: string;
     issueDate?: string;
@@ -73,6 +75,8 @@ export function Letterhead({
     lines: LetterLine[];
     preparedBy?: string;
     forCustomer?: boolean;
+    currency?: string;
+    exchangeRate?: number | string | null;
 }) {
     const { firm } = usePage().props;
     const totals = quoteTotals(
@@ -211,6 +215,14 @@ export function Letterhead({
                     <p className="font-semibold">
                         {subject || 'Testing and certification services'}
                     </p>
+                    {currency !== 'INR' ? (
+                        <p className="text-[11px] text-[#225175]">
+                            Quoted in {currency}
+                            {exchangeRate
+                                ? ` · 1 ${currency} = ₹${Number(exchangeRate).toFixed(4)}`
+                                : ''}
+                        </p>
+                    ) : null}
                     {certificationType || timeline ? (
                         <p className="mt-0.5 text-[11px] font-medium text-[#225175]">
                             {[
@@ -282,10 +294,11 @@ export function Letterhead({
                                             {line.qty || '—'}
                                         </td>
                                         <td className="py-2 text-right font-mono tabular-nums">
-                                            {inr(
+                                            {money(
                                                 (Number(line.qty) || 0) *
                                                     (Number(line.unit_price) ||
                                                         0),
+                                                currency,
                                             )}
                                         </td>
                                     </tr>
@@ -307,7 +320,7 @@ export function Letterhead({
                         <div className="flex justify-between">
                             <dt className="text-[#5c6775]">Subtotal</dt>
                             <dd className="font-mono">
-                                {inr(totals.subtotal)}
+                                {money(totals.subtotal, currency)}
                             </dd>
                         </div>
                         {gst.supply === 'inter' ? (
@@ -315,7 +328,9 @@ export function Letterhead({
                                 <dt className="text-[#5c6775]">
                                     IGST {gst.igstRate}%
                                 </dt>
-                                <dd className="font-mono">{inr(gst.igst)}</dd>
+                                <dd className="font-mono">
+                                    {money(gst.igst, currency)}
+                                </dd>
                             </div>
                         ) : (
                             <>
@@ -324,7 +339,7 @@ export function Letterhead({
                                         CGST {gst.cgstRate}%
                                     </dt>
                                     <dd className="font-mono">
-                                        {inr(gst.cgst)}
+                                        {money(gst.cgst, currency)}
                                     </dd>
                                 </div>
                                 <div className="flex justify-between">
@@ -332,14 +347,16 @@ export function Letterhead({
                                         {gst.stateTax} {gst.sgstRate}%
                                     </dt>
                                     <dd className="font-mono">
-                                        {inr(gst.sgst)}
+                                        {money(gst.sgst, currency)}
                                     </dd>
                                 </div>
                             </>
                         )}
                         <div className="flex justify-between border-t border-[#e4e7ec] pt-1 text-sm font-semibold text-[#225175]">
                             <dt>Total</dt>
-                            <dd className="font-mono">{inr(totals.total)}</dd>
+                            <dd className="font-mono">
+                                {money(totals.total, currency)}
+                            </dd>
                         </div>
                     </dl>
                 </div>

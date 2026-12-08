@@ -62,7 +62,6 @@ export default function FinanceIndex({
     invoices,
     payments,
     summary,
-    books,
 }: {
     quotations: Quote[];
     invoices: Invoice[];
@@ -71,10 +70,13 @@ export default function FinanceIndex({
         outstanding: number;
         overdue: number;
         collected_month: number;
-        gst: { taxable: number; cgst: number; sgst: number; igst: number };
-    };
-    books: {
-        trial: { code: string; name: string; debit: number; credit: number }[];
+        gst: {
+            taxable: number;
+            output: number;
+            cgst: number;
+            sgst: number;
+            igst: number;
+        };
     };
 }) {
     const { catalog } = usePage().props;
@@ -102,7 +104,7 @@ export default function FinanceIndex({
             <Page
                 eyebrow="Company"
                 title="Quotations, invoices, collections"
-                description="Tax invoices split CGST and SGST inside Uttar Pradesh, and charge IGST everywhere else. Receipts post to the ledger, including TDS under section 194J."
+                description="Zoho Books is the ledger. Invoices, proformas, and receipts are created there, and Sync copies the documents and balances back here. TDS under section 194J is sent with the receipt."
                 actions={
                     can.write ? (
                         <>
@@ -110,6 +112,15 @@ export default function FinanceIndex({
                                 <Link href="/finance/quotations/create">
                                     New quotation
                                 </Link>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    router.post('/finance/zoho/sync')
+                                }
+                            >
+                                Sync Zoho Books
                             </Button>
                             <Button
                                 type="button"
@@ -144,7 +155,7 @@ export default function FinanceIndex({
                             Output GST
                         </p>
                         <p className="mt-2 font-mono text-2xl">
-                            {inr(outputGst(books.trial))}
+                            {inr(summary.gst.output)}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
                             This month CGST {inr(summary.gst.cgst)} · SGST{' '}
@@ -237,51 +248,13 @@ export default function FinanceIndex({
                     </Panel>
                 </div>
                 <Panel className="p-4">
-                    <p className="text-sm font-medium">Trial balance</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        Each tax invoice debits sundry debtors and credits
-                        professional fees plus the output GST accounts. A
-                        receipt debits the bank, and TDS under section 194J
-                        debits TDS receivable.
+                    <p className="text-sm font-medium">Zoho Books</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        The official vouchers stay in Zoho Books. This desk
+                        shows the invoices and receipts Sync has copied,
+                        including the balance due. This month’s taxable value is{' '}
+                        {inr(summary.gst.taxable)}.
                     </p>
-                    <table className="mt-3 w-full text-sm">
-                        <thead>
-                            <tr className="text-[11px] tracking-[0.12em] text-muted-foreground uppercase">
-                                <th className="py-2 text-left font-medium">
-                                    Account
-                                </th>
-                                <th className="py-2 text-right font-medium">
-                                    Debit
-                                </th>
-                                <th className="py-2 text-right font-medium">
-                                    Credit
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                            {books.trial.map((row) => (
-                                <tr key={row.code}>
-                                    <td className="py-2">
-                                        <span className="mr-3 font-mono text-muted-foreground">
-                                            {row.code}
-                                        </span>
-                                        {row.name}
-                                    </td>
-                                    <td className="py-2 text-right font-mono">
-                                        {row.debit > 0 ? inr(row.debit) : '—'}
-                                    </td>
-                                    <td className="py-2 text-right font-mono">
-                                        {row.credit > 0 ? inr(row.credit) : '—'}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    {books.trial.length === 0 ? (
-                        <p className="py-2 text-sm text-muted-foreground">
-                            No vouchers yet. Raise an invoice to open the books.
-                        </p>
-                    ) : null}
                 </Panel>
                 <Panel className="p-4">
                     <p className="text-sm font-medium">Recent payments</p>
@@ -381,20 +354,12 @@ export default function FinanceIndex({
                             Paid on
                             <Input type="date" {...form.register('paid_on')} />
                         </label>
-                        <Button type="submit">Save payment</Button>
+                        <Button type="submit">Send to Zoho Books</Button>
                     </form>
                 </DialogContent>
             </Dialog>
         </>
     );
-}
-
-function outputGst(
-    trial: { code: string; debit: number; credit: number }[],
-): number {
-    return trial
-        .filter((row) => row.code.startsWith('21'))
-        .reduce((sum, row) => sum + row.credit - row.debit, 0);
 }
 
 FinanceIndex.layout = { breadcrumbs: [{ title: 'Finance', href: '/finance' }] };

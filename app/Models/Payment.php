@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $reference
  * @property Carbon $paid_on
  * @property int|null $recorded_by
+ * @property string|null $zoho_payment_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -24,7 +25,7 @@ class Payment extends Model
 {
     protected $fillable = [
         'invoice_id', 'customer_id', 'amount', 'tds_amount', 'tds_section',
-        'method', 'reference', 'paid_on', 'recorded_by',
+        'method', 'reference', 'paid_on', 'recorded_by', 'zoho_payment_id',
     ];
 
     /**
