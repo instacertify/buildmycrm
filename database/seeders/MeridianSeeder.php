@@ -81,6 +81,11 @@ class MeridianSeeder extends Seeder
             ]);
         }
 
+        $manager = $users['arjun'];
+        $users['kavya']->update(['manager_id' => $manager->id]);
+        $users['nisha']->update(['manager_id' => $manager->id]);
+        $users['dev']->update(['manager_id' => $manager->id]);
+
         return $users;
     }
 

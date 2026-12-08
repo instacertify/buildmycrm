@@ -38,7 +38,8 @@ class TestOrderController extends Controller
                     'project:id,code,name',
                     'standard:id,code,title,family,scheme',
                     'lab:id,name,city',
-                    'owner:id,name',
+                    'owner:id,name,manager_id',
+                    'owner.manager:id,name',
                     'samples:id,test_order_id,code',
                 ])
                 ->latest()
@@ -49,6 +50,10 @@ class TestOrderController extends Controller
                     $row['ask_url'] = is_string($token) && $token !== '' ? url('/t/'.$token) : null;
                     $row['product_received'] = $order->product_received_at !== null;
                     $row['product_name'] = is_array($order->product) ? ($order->product['product_name'] ?? null) : null;
+                    $owner = $order->owner;
+                    $manager = $owner instanceof User ? $owner->manager : null;
+                    $row['handler'] = $owner instanceof User ? $owner->name : null;
+                    $row['team_manager'] = $manager instanceof User ? $manager->name : null;
 
                     return $row;
                 })

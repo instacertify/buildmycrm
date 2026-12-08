@@ -1933,4 +1933,96 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('31000.00', $order->lab_cost);
         $this->assertNotNull($order->due_on);
     }
+
+    public function test_the_admin_sees_who_handles_testing_and_who_brought_the_business(): void
+    {
+        $director = User::factory()->create(['role' => 'director', 'name' => 'Desk Admin']);
+        $finance = User::factory()->create(['role' => 'finance', 'name' => 'Books']);
+        $manager = User::factory()->create([
+            'role' => 'operations_manager',
+            'name' => 'Team Lead',
+            'title' => 'Operations manager',
+        ]);
+        $executive = User::factory()->create([
+            'role' => 'operations_executive',
+            'name' => 'Case Owner',
+            'title' => 'Operations executive',
+            'manager_id' => $manager->id,
+        ]);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-910',
+            'legal_name' => 'Handled Goods Private Limited',
+            'brand_name' => 'Handled Goods',
+            'status' => 'active',
+            'owner_id' => $executive->id,
+        ]);
+        $lab = Lab::query()->create(['name' => 'North Lab', 'code' => 'NLB2', 'city' => 'Noida', 'active' => true]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 9873',
+            'title' => 'Toy safety',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $lab->id,
+            'standard_id' => $standard->id,
+            'price' => 18000,
+            'tat_days' => 10,
+        ]);
+        Lead::query()->create([
+            'company' => 'Handled Goods',
+            'contact_name' => 'Asha',
+            'source' => 'referral',
+            'stage' => 'won',
+            'estimated_value' => 50000,
+            'owner_id' => $executive->id,
+            'customer_id' => $customer->id,
+        ]);
+        Quotation::query()->create([
+            'number' => 'QT-26-910',
+            'customer_id' => $customer->id,
+            'owner_id' => $executive->id,
+            'status' => 'accepted',
+            'issue_date' => today(),
+            'valid_until' => today()->addMonth(),
+            'subject' => 'Won testing',
+            'currency' => 'USD',
+            'exchange_rate' => 80,
+            'total' => 100,
+        ]);
+
+        $this->actingAs($executive)->post(route('testing.store'), [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'lab_id' => $lab->id,
+            'status' => 'intake',
+            'sample_condition' => 'pending',
+            'quoted_price' => 20000,
+            'lab_cost' => 18000,
+            'owner_id' => $executive->id,
+        ])->assertRedirect();
+
+        $this->actingAs($finance)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('attribution', 0));
+
+        $this->actingAs($director)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('attribution', 1)
+                ->where('attribution.0.name', 'Team Lead')
+                ->where('attribution.0.tests', 1)
+                ->where('attribution.0.test_value', 20000)
+                ->where('attribution.0.customers', 1)
+                ->where('attribution.0.accepted_value', 8000)
+                ->where('attribution.0.won', 1)
+                ->where('attribution.0.people.0.name', 'Case Owner'));
+
+        $this->actingAs($director)->get(route('testing.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('orders.0.handler', 'Case Owner')
+                ->where('orders.0.team_manager', 'Team Lead')
+                ->where('orders.0.lab.name', 'North Lab'));
+    }
 }
