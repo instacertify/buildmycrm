@@ -95,9 +95,29 @@ export function DeskMotion() {
         document.addEventListener('mouseover', onOver);
         document.addEventListener('mouseout', onOut);
 
+        const warm = window.setTimeout(() => {
+            const seen = new Set<string>();
+
+            document.querySelectorAll('a[data-desk-nav]').forEach((node) => {
+                if (!(node instanceof HTMLAnchorElement)) {
+                    return;
+                }
+
+                const href = canPrefetch(node);
+
+                if (href === null || seen.has(href)) {
+                    return;
+                }
+
+                seen.add(href);
+                router.prefetch(href, {}, { cacheFor: '45s' });
+            });
+        }, 400);
+
         return () => {
             document.removeEventListener('mouseover', onOver);
             document.removeEventListener('mouseout', onOut);
+            window.clearTimeout(warm);
             clear();
         };
     }, []);

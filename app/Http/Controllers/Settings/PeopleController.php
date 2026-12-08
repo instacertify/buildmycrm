@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Http\Controllers\Concerns\AuthorizesModules;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Catalog;
@@ -13,6 +14,8 @@ use Inertia\Response;
 
 class PeopleController extends Controller
 {
+    use AuthorizesModules;
+
     public function index(): Response
     {
         $this->admin();
@@ -23,7 +26,7 @@ class PeopleController extends Controller
             $presets[$role] = User::preset($role);
         }
 
-        return Inertia::render('settings/people', [
+        return Inertia::render('admin/people', [
             'modules' => User::modules(),
             'presets' => $presets,
             'people' => User::query()->orderBy('name')->get(['id', 'name', 'email', 'role', 'title', 'manager_id', 'permissions']),
@@ -38,6 +41,7 @@ class PeopleController extends Controller
         $data['accent'] = '#225175';
         $member = User::query()->create($data);
         $member->forceFill(['email_verified_at' => now()])->save();
+        $this->toast($member->name.' can now sign in.');
 
         return back();
     }
@@ -47,6 +51,25 @@ class PeopleController extends Controller
         $admin = $this->admin();
         abort_if($member->id === $admin->id, 403);
         $member->update($this->validated($request, $member));
+        $this->toast($member->name.' was updated.');
+
+        return back();
+    }
+
+    public function destroy(User $member): RedirectResponse
+    {
+        $admin = $this->admin();
+        abort_if($member->id === $admin->id, 403);
+
+        $directors = User::query()->where('role', 'director')->count();
+
+        if ($member->role === 'director' && $directors < 2) {
+            abort(403);
+        }
+
+        $name = $member->name;
+        $member->delete();
+        $this->toast($name.' was removed. Their login no longer works.');
 
         return back();
     }
