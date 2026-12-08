@@ -12,6 +12,7 @@ use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Project;
 use App\Models\ProjectTask;
+use App\Models\Quotation;
 use App\Models\QuotationTemplate;
 use App\Models\Reminder;
 use App\Models\Sample;
@@ -247,6 +248,7 @@ class DashboardController extends Controller
             ->values();
 
         return Inertia::render('dashboard', [
+            'rates' => $this->rates(),
             'metrics' => [
                 'pipeline' => $pipelineValue,
                 'open_leads' => Lead::query()->whereIn('stage', $openStages)->count(),
@@ -268,5 +270,59 @@ class DashboardController extends Controller
             'bench' => $bench,
             'canDispatch' => in_array($user->role, ['director', 'manager'], true),
         ]);
+    }
+
+    /**
+     * @return list<array{key: string, label: string, part: float, whole: float, percent: int|null, detail: string, href: string, money: bool}>
+     */
+    private function rates(): array
+    {
+        $leads = Lead::query()->count();
+        $customersFromLeads = Lead::query()->whereNotNull('customer_id')->count();
+        $quotations = Quotation::query()->where('status', '!=', 'draft')->count();
+        $accepted = Quotation::query()->where('status', 'accepted')->count();
+        $invoiced = (float) Invoice::query()->where('status', '!=', 'void')->sum('total');
+        $collected = (float) Invoice::query()->where('status', '!=', 'void')->sum('amount_paid');
+        $tests = TestOrder::query()->count();
+        $reportedTests = TestOrder::query()->whereIn('status', ['issued', 'closed'])->count();
+        $certificates = Certification::query()->count();
+        $granted = Certification::query()->whereIn('stage', ['grant', 'surveillance'])->count();
+        $documents = DocumentRequest::query()->count();
+        $completeDocuments = DocumentRequest::query()->where('status', 'complete')->count();
+        $samples = Sample::query()->where('status', '!=', 'discarded')->count();
+        $reportedSamples = Sample::query()->where('status', 'reported')->count();
+        $projects = Project::query()->count();
+        $delivered = Project::query()->where('status', 'delivered')->count();
+
+        return [
+            $this->rate('leads', 'Leads to customers', $customersFromLeads, $leads, 'leads became a customer', '/leads', false),
+            $this->rate('quotes', 'Quotations accepted', $accepted, $quotations, 'quotations were accepted', '/quotations', false),
+            $this->rate('collections', 'Invoices collected', $collected, $invoiced, 'collected', '/finance', true),
+            $this->rate('tests', 'Tests reported', $reportedTests, $tests, 'tests have a report', '/testing', false),
+            $this->rate('certificates', 'Certificates granted', $granted, $certificates, 'files are granted', '/certifications', false),
+            $this->rate('documents', 'Documents complete', $completeDocuments, $documents, 'requests are complete', '/documents', false),
+            $this->rate('samples', 'Samples reported', $reportedSamples, $samples, 'samples have a report', '/samples', false),
+            $this->rate('projects', 'Projects delivered', $delivered, $projects, 'projects are delivered', '/projects', false),
+        ];
+    }
+
+    /**
+     * @return array{key: string, label: string, part: float, whole: float, percent: int|null, detail: string, href: string, money: bool}
+     */
+    private function rate(string $key, string $label, int|float $part, int|float $whole, string $detail, string $href, bool $money): array
+    {
+        $partValue = (float) $part;
+        $wholeValue = (float) $whole;
+
+        return [
+            'key' => $key,
+            'label' => $label,
+            'part' => $partValue,
+            'whole' => $wholeValue,
+            'percent' => $wholeValue > 0 ? (int) round(($partValue / $wholeValue) * 100) : null,
+            'detail' => $detail,
+            'href' => $href,
+            'money' => $money,
+        ];
     }
 }

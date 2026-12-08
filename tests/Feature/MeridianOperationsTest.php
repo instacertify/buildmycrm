@@ -1720,6 +1720,38 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('/customers/'.$customer->id, $href);
     }
 
+    public function test_the_dashboard_shows_the_share_of_leads_that_became_customers(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-441',
+            'legal_name' => 'Converted Buyer Private Limited',
+            'brand_name' => 'Converted Buyer',
+            'status' => 'active',
+        ]);
+
+        foreach (['won', 'new', 'lost', 'quoted'] as $stage) {
+            Lead::query()->create([
+                'company' => 'Lead '.$stage,
+                'contact_name' => 'Asha Rao',
+                'source' => 'inbound',
+                'stage' => $stage,
+                'estimated_value' => 1000,
+                'owner_id' => $director->id,
+                'customer_id' => $stage === 'won' ? $customer->id : null,
+            ]);
+        }
+
+        $this->actingAs($director)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rates.0.key', 'leads')
+                ->where('rates.0.part', 1)
+                ->where('rates.0.whole', 4)
+                ->where('rates.0.percent', 25)
+                ->has('rates', 8));
+    }
+
     public function test_a_client_project_holds_testing_certification_renewal_amc_and_other_work(): void
     {
         $director = User::factory()->create(['role' => 'director']);
