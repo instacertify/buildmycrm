@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -180,13 +181,13 @@ export default function FinanceIndex({
                                 <Link
                                     key={quote.id}
                                     href={`/finance/quotations/${quote.id}`}
-                                    className="flex items-center justify-between gap-3 py-2 text-sm"
+                                    className="grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-3"
                                 >
-                                    <span>
+                                    <span className="min-w-0">
                                         <span className="font-mono">
                                             {quote.number}
                                         </span>
-                                        <span className="block text-xs text-muted-foreground">
+                                        <span className="block truncate text-xs text-muted-foreground">
                                             {quote.customer?.brand_name} ·{' '}
                                             {formatDate(quote.issue_date)}
                                         </span>
@@ -198,7 +199,7 @@ export default function FinanceIndex({
                                             quote.status,
                                         )}
                                     />
-                                    <span className="font-mono">
+                                    <span className="font-mono sm:text-right">
                                         {inr(quote.total)}
                                     </span>
                                 </Link>
@@ -211,16 +212,16 @@ export default function FinanceIndex({
                             {invoices.map((invoice) => (
                                 <div
                                     key={invoice.id}
-                                    className="flex items-center justify-between gap-3 py-2 text-sm"
+                                    className="grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-3"
                                 >
-                                    <span>
+                                    <span className="min-w-0">
                                         <a
                                             href={`/finance/invoices/${invoice.id}/pdf`}
                                             className="font-mono underline-offset-2 hover:underline"
                                         >
                                             {invoice.number}
                                         </a>
-                                        <span className="block text-xs text-muted-foreground">
+                                        <span className="block text-xs break-words text-muted-foreground">
                                             {invoice.customer?.brand_name} ·{' '}
                                             {invoice.supply_kind === 'inter'
                                                 ? 'IGST'
@@ -236,7 +237,7 @@ export default function FinanceIndex({
                                             invoice.display_status,
                                         )}
                                     />
-                                    <span className="font-mono">
+                                    <span className="font-mono sm:text-right">
                                         {inr(
                                             Number(invoice.total) -
                                                 Number(invoice.amount_paid),
@@ -262,20 +263,20 @@ export default function FinanceIndex({
                         {payments.map((payment) => (
                             <div
                                 key={payment.id}
-                                className="flex justify-between py-2 text-sm"
+                                className="grid gap-1 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-3"
                             >
-                                <span>
+                                <span className="min-w-0 truncate">
                                     {payment.customer?.brand_name} ·{' '}
                                     {payment.invoice?.number}
                                 </span>
-                                <span className="text-muted-foreground">
+                                <span className="truncate text-muted-foreground">
                                     {labelOf(
                                         catalog.payment_methods,
                                         payment.method,
                                     )}{' '}
                                     {payment.reference}
                                 </span>
-                                <span className="font-mono">
+                                <span className="font-mono sm:text-right">
                                     {inr(payment.amount)}
                                 </span>
                             </div>
@@ -287,6 +288,10 @@ export default function FinanceIndex({
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Record a payment</DialogTitle>
+                        <DialogDescription>
+                            The receipt is sent to Zoho Books against the
+                            selected invoice.
+                        </DialogDescription>
                     </DialogHeader>
                     <form
                         className="grid gap-3"

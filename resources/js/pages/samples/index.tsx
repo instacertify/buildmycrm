@@ -5,7 +5,7 @@ import {
     StatusCell,
     statusColor,
 } from '@/components/meridian/board-ui';
-import { Field, Page, Panel } from '@/components/meridian/ui';
+import { Field, Page, Panel, Segmented } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, useCan } from '@/lib/crm';
 
@@ -102,25 +102,16 @@ export default function SamplesIndex({
                 title="Sample desk"
                 description="Follow each sample from the customer to the office, the courier, and the partner laboratory. The calendar is the date it is expected."
                 actions={
-                    <div className="flex rounded-lg border bg-card p-0.5">
-                        {(
-                            [
-                                ['board', 'Kanban'],
-                                ['calendar', 'Calendar'],
-                                ['table', 'Table'],
-                            ] as const
-                        ).map(([key, label]) => (
-                            <Button
-                                key={key}
-                                type="button"
-                                size="sm"
-                                variant={mode === key ? 'default' : 'ghost'}
-                                onClick={() => setMode(key)}
-                            >
-                                {label}
-                            </Button>
-                        ))}
-                    </div>
+                    <Segmented
+                        label="Sample views"
+                        value={mode}
+                        onChange={setMode}
+                        options={[
+                            ['board', 'Kanban'],
+                            ['calendar', 'Calendar'],
+                            ['table', 'Table'],
+                        ]}
+                    />
                 }
             >
                 {focusCustomer ? (

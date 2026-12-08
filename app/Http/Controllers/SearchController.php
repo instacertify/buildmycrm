@@ -46,7 +46,7 @@ class SearchController extends Controller
                     'title' => $lead->company,
                     'subtitle' => $lead->contact_name,
                     'status' => $lead->stage,
-                    'href' => route('leads.show', $lead),
+                    'href' => route('leads.show', $lead, false),
                 ];
             }
         }
@@ -64,7 +64,7 @@ class SearchController extends Controller
                     'title' => $customer->brand_name,
                     'subtitle' => trim(implode(' · ', array_filter([$customer->code, $customer->city]))),
                     'status' => $customer->status,
-                    'href' => route('customers.show', $customer),
+                    'href' => route('customers.show', $customer, false),
                 ];
             }
         }
@@ -82,7 +82,7 @@ class SearchController extends Controller
                     'title' => $project->name,
                     'subtitle' => trim(implode(' · ', array_filter([$project->code, $project->customer?->brand_name]))),
                     'status' => $project->status,
-                    'href' => route('projects.show', $project),
+                    'href' => route('projects.show', $project, false),
                 ];
             }
         }
@@ -100,7 +100,7 @@ class SearchController extends Controller
                     'title' => $quote->number.' · '.$quote->subject,
                     'subtitle' => $quote->customer instanceof Customer ? $quote->customer->brand_name : '',
                     'status' => $quote->status,
-                    'href' => route('quotations.edit', $quote),
+                    'href' => route('quotations.edit', $quote, false),
                 ];
             }
 
@@ -116,7 +116,7 @@ class SearchController extends Controller
                     'title' => $template->name,
                     'subtitle' => trim(implode(' · ', array_filter([$template->kind, $template->family]))),
                     'status' => 'active',
-                    'href' => route('library.show', $template),
+                    'href' => route('library.show', $template, false),
                 ];
             }
         }
@@ -134,7 +134,7 @@ class SearchController extends Controller
                     'title' => $cert->product,
                     'subtitle' => trim(implode(' · ', array_filter([$cert->code, $cert->scheme, $cert->customer?->brand_name]))),
                     'status' => $cert->stage,
-                    'href' => route('certifications.show', $cert),
+                    'href' => route('certifications.show', $cert, false),
                 ];
             }
         }
@@ -152,7 +152,7 @@ class SearchController extends Controller
                     'title' => $order->code,
                     'subtitle' => trim(implode(' · ', array_filter([$order->customer?->brand_name, $order->standard?->code]))),
                     'status' => $order->status,
-                    'href' => route('testing.index'),
+                    'href' => route('testing.index', absolute: false),
                 ];
             }
         }

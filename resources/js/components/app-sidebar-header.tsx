@@ -56,6 +56,7 @@ export function AppSidebarHeader({
     const [results, setResults] = useState<SearchHit[]>([]);
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [active, setActive] = useState(0);
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -116,11 +117,20 @@ export function AppSidebarHeader({
             }
         }, 180);
 
+        setActive(0);
+
         return () => {
             cancelled = true;
             window.clearTimeout(timer);
         };
     }, [query]);
+
+    function openHit(hit: SearchHit) {
+        setOpen(false);
+        setQuery('');
+        setResults([]);
+        router.visit(hit.href);
+    }
 
     const quickCreate = [
         {
@@ -189,11 +199,41 @@ export function AppSidebarHeader({
                     <input
                         ref={inputRef}
                         type="text"
+                        role="combobox"
                         value={query}
+                        aria-expanded={open && query.trim().length >= 2}
+                        aria-controls="crm-search-results"
+                        aria-autocomplete="list"
+                        aria-activedescendant={
+                            open && results[active]
+                                ? `search-hit-${results[active].kind}-${results[active].id}`
+                                : undefined
+                        }
                         onFocus={() => setOpen(true)}
                         onChange={(event) => {
                             setQuery(event.target.value);
                             setOpen(true);
+                        }}
+                        onKeyDown={(event) => {
+                            if (event.key === 'ArrowDown' && results.length) {
+                                event.preventDefault();
+                                setOpen(true);
+                                setActive((index) =>
+                                    Math.min(index + 1, results.length - 1),
+                                );
+                            }
+                            if (event.key === 'ArrowUp' && results.length) {
+                                event.preventDefault();
+                                setActive((index) => Math.max(index - 1, 0));
+                            }
+                            if (
+                                event.key === 'Enter' &&
+                                open &&
+                                results[active]
+                            ) {
+                                event.preventDefault();
+                                openHit(results[active]);
+                            }
                         }}
                         placeholder="Search CRM (Ctrl+K)..."
                         aria-label="Global CRM search"
@@ -214,7 +254,12 @@ export function AppSidebarHeader({
                     ) : null}
 
                     {open && query.trim().length >= 2 ? (
-                        <div className="absolute right-0 mt-1.5 max-h-96 w-96 max-w-[90vw] overflow-y-auto rounded-xl border bg-white p-1.5 shadow-xl">
+                        <div
+                            id="crm-search-results"
+                            role="listbox"
+                            aria-label="Search results"
+                            className="absolute top-full left-0 z-30 mt-1.5 max-h-96 w-full overflow-y-auto rounded-xl border bg-white p-1.5 shadow-xl"
+                        >
                             {loading ? (
                                 <p className="px-3 py-4 text-xs text-muted-foreground">
                                     Searching across leads, customers, projects
@@ -226,16 +271,16 @@ export function AppSidebarHeader({
                                     &rdquo;.
                                 </p>
                             ) : (
-                                results.map((hit) => (
+                                results.map((hit, index) => (
                                     <button
                                         key={`${hit.kind}-${hit.id}`}
+                                        id={`search-hit-${hit.kind}-${hit.id}`}
                                         type="button"
-                                        onClick={() => {
-                                            setOpen(false);
-                                            setQuery('');
-                                            router.visit(hit.href);
-                                        }}
-                                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition hover:bg-[#eef7fb]"
+                                        role="option"
+                                        aria-selected={index === active}
+                                        onMouseEnter={() => setActive(index)}
+                                        onClick={() => openHit(hit)}
+                                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition ${index === active ? 'bg-[#eef7fb]' : 'hover:bg-[#eef7fb]'}`}
                                     >
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
@@ -268,6 +313,7 @@ export function AppSidebarHeader({
                             <Button
                                 type="button"
                                 size="sm"
+                                aria-label="Create"
                                 className="gap-1.5 bg-[#ef6a24] text-white hover:bg-[#d85b1a]"
                             >
                                 <Plus className="size-4" />

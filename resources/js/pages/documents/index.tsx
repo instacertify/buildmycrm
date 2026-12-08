@@ -5,7 +5,13 @@ import {
     MonthGrid,
     ProgressBar,
 } from '@/components/meridian/board-ui';
-import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import {
+    Field,
+    Page,
+    Panel,
+    Segmented,
+    StatusPill,
+} from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, labelOf, useCan } from '@/lib/crm';
 
@@ -122,25 +128,16 @@ export default function DocumentsIndex({
                 title="Document requests"
                 description="Checklists stay on the customer. Mark each paper as it arrives, and the customer record keeps what they provided."
                 actions={
-                    <div className="flex rounded-lg border bg-card p-0.5">
-                        {(
-                            [
-                                ['board', 'Board'],
-                                ['calendar', 'Calendar'],
-                                ['list', 'Checklists'],
-                            ] as const
-                        ).map(([key, label]) => (
-                            <Button
-                                key={key}
-                                type="button"
-                                size="sm"
-                                variant={mode === key ? 'default' : 'ghost'}
-                                onClick={() => setMode(key)}
-                            >
-                                {label}
-                            </Button>
-                        ))}
-                    </div>
+                    <Segmented
+                        label="Document views"
+                        value={mode}
+                        onChange={setMode}
+                        options={[
+                            ['board', 'Board'],
+                            ['calendar', 'Calendar'],
+                            ['list', 'Checklists'],
+                        ]}
+                    />
                 }
             >
                 {mode === 'calendar' ? (

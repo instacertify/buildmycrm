@@ -1,7 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 import { StatusCell } from '@/components/meridian/board-ui';
-import { Field, Page, Panel } from '@/components/meridian/ui';
+import { Field, Page, Panel, Segmented } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, useCan } from '@/lib/crm';
 
@@ -68,24 +68,15 @@ export default function SeoIndex({
                         : 'What the SEO team planned, started, and finished. Filter to today to measure the day.'
                 }
                 actions={
-                    <div className="flex rounded-lg border bg-card p-0.5">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={filter === 'today' ? 'default' : 'ghost'}
-                            onClick={() => setFilter('today')}
-                        >
-                            Today
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={filter === 'all' ? 'default' : 'ghost'}
-                            onClick={() => setFilter('all')}
-                        >
-                            All days
-                        </Button>
-                    </div>
+                    <Segmented
+                        label="SEO days"
+                        value={filter}
+                        onChange={setFilter}
+                        options={[
+                            ['today', 'Today'],
+                            ['all', 'All days'],
+                        ]}
+                    />
                 }
             >
                 <div className="grid gap-3">

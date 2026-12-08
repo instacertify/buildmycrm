@@ -324,7 +324,11 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-2">
+                    <div
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label="Customer sections"
+                    >
                         {(
                             [
                                 ['overview', 'Overview'],
@@ -350,6 +354,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                 key={item}
                                 type="button"
                                 size="sm"
+                                aria-pressed={tab === item}
                                 variant={tab === item ? 'default' : 'outline'}
                                 onClick={() => setTab(item)}
                             >
@@ -474,7 +479,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                     {customer.contacts.map((person) => (
                                         <div
                                             key={person.id}
-                                            className="flex justify-between py-2 text-sm"
+                                            className="flex flex-wrap items-start justify-between gap-2 py-2 text-sm"
                                         >
                                             <div>
                                                 <p className="font-medium">
@@ -484,7 +489,7 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                                     {person.role}
                                                 </p>
                                             </div>
-                                            <p className="text-right text-xs text-muted-foreground">
+                                            <p className="text-xs break-all text-muted-foreground sm:text-right">
                                                 {person.email}
                                                 <br />
                                                 {person.phone}
@@ -513,14 +518,17 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                         )}
                                     >
                                         <Input
+                                            aria-label="Contact name"
                                             placeholder="Name"
                                             {...contact.register('name')}
                                         />
                                         <Input
+                                            aria-label="Contact role"
                                             placeholder="Role"
                                             {...contact.register('role')}
                                         />
                                         <Input
+                                            aria-label="Contact email"
                                             placeholder="Email"
                                             {...contact.register('email')}
                                         />
