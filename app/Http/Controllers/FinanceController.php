@@ -87,6 +87,7 @@ class FinanceController extends Controller
                     'issue_date' => $quote->issue_date->toDateString(),
                     'valid_until' => $quote->valid_until->toDateString(),
                     'total' => $quote->total,
+                    'currency' => $quote->currency,
                     'customer_id' => $quote->customer_id,
                     'customer' => $quote->customer?->brand_name,
                     'project_id' => $quote->project_id,
@@ -397,9 +398,9 @@ class FinanceController extends Controller
             'status' => 'issued',
             'issue_date' => today(),
             'due_date' => today()->addDays(15),
-            'subtotal' => $quotation->subtotal,
-            'tax_amount' => $quotation->tax_amount,
-            'total' => $quotation->total,
+            'subtotal' => $this->toInr($quotation->subtotal, $quotation),
+            'tax_amount' => $this->toInr($quotation->tax_amount, $quotation),
+            'total' => $this->toInr($quotation->total, $quotation),
             'amount_paid' => 0,
             'place_of_supply' => $quotation->place_of_supply,
             'gst_code' => $quotation->gst_code,
@@ -407,10 +408,10 @@ class FinanceController extends Controller
             'cgst_rate' => $quotation->cgst_rate,
             'sgst_rate' => $quotation->sgst_rate,
             'igst_rate' => $quotation->igst_rate,
-            'cgst_amount' => $quotation->cgst_amount,
-            'sgst_amount' => $quotation->sgst_amount,
-            'igst_amount' => $quotation->igst_amount,
-            'notes' => ($proforma ? 'Proforma' : 'Tax invoice').' raised from '.$quotation->number.'.',
+            'cgst_amount' => $this->toInr($quotation->cgst_amount, $quotation),
+            'sgst_amount' => $this->toInr($quotation->sgst_amount, $quotation),
+            'igst_amount' => $this->toInr($quotation->igst_amount, $quotation),
+            'notes' => ($proforma ? 'Proforma' : 'Tax invoice').' raised from '.$quotation->number.'.'.$this->currencyNote($quotation),
         ]);
 
         foreach ($quotation->items as $item) {
@@ -419,8 +420,8 @@ class FinanceController extends Controller
                 'description' => $item->description,
                 'sac' => $item->sac !== '' ? $item->sac : IndianGst::sac(),
                 'qty' => $item->qty,
-                'unit_price' => $item->unit_price,
-                'amount' => $item->amount,
+                'unit_price' => $this->toInr($item->unit_price, $quotation),
+                'amount' => $this->toInr($item->amount, $quotation),
                 'sort' => $item->sort,
             ]);
         }
@@ -436,6 +437,27 @@ class FinanceController extends Controller
         ActivityLogger::log($quotation->customer_id, 'finance', ($proforma ? 'Proforma ' : 'Invoice ').$invoice->number.' raised from '.$quotation->number.'.', $invoice);
 
         return $invoice;
+    }
+
+    private function toInr(float|int|string|null $amount, Quotation $quotation): float
+    {
+        $value = (float) $amount;
+        $rate = (float) ($quotation->exchange_rate ?: 1);
+
+        if ($quotation->currency === 'INR' || $quotation->currency === '') {
+            return round($value, 2);
+        }
+
+        return round($value * ($rate > 0 ? $rate : 1), 2);
+    }
+
+    private function currencyNote(Quotation $quotation): string
+    {
+        if ($quotation->currency === 'INR' || $quotation->currency === '') {
+            return '';
+        }
+
+        return ' Quoted in '.$quotation->currency.' at 1 '.$quotation->currency.' = ₹'.number_format((float) $quotation->exchange_rate, 4).'. Amounts on this invoice are in INR.';
     }
 
     private function booksNote(Invoice $invoice, string $base, ZohoBooks $zoho): string
@@ -469,6 +491,7 @@ class FinanceController extends Controller
             'issue_date' => ['required', 'date'],
             'valid_until' => ['required', 'date', 'after_or_equal:issue_date'],
             'work_category_id' => ['nullable', 'exists:work_categories,id'],
+            'currency' => ['nullable', 'string', 'size:3'],
             'subject' => ['required', 'string', 'max:180'],
             'service_name' => ['nullable', 'string', 'max:180'],
             'certification_type' => ['nullable', 'string', 'max:80'],

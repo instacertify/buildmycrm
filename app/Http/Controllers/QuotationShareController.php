@@ -36,6 +36,8 @@ class QuotationShareController extends Controller
                 'notes' => $quotation->notes,
                 'terms' => $quotation->terms,
                 'decision_note' => $quotation->decision_note,
+                'currency' => $quotation->currency,
+                'exchange_rate' => $quotation->exchange_rate,
                 'customer' => $quotation->customer === null ? null : [
                     'legal_name' => $quotation->customer->legal_name,
                     'brand_name' => $quotation->customer->brand_name,

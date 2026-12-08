@@ -1507,4 +1507,50 @@ class MeridianOperationsTest extends TestCase
             'permissions' => User::preset('director'),
         ])->assertForbidden();
     }
+
+    public function test_a_quote_uses_the_weekly_exchange_rate_for_a_foreign_currency(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-442',
+            'legal_name' => 'Dollar Customer Private Limited',
+            'brand_name' => 'Dollar Customer',
+            'status' => 'active',
+            'state' => 'Maharashtra',
+            'gstin' => '27ABCDE1234F1Z5',
+        ]);
+        $payload = [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'currency' => 'USD',
+            'issue_date' => '2026-12-08',
+            'valid_until' => '2027-01-08',
+            'subject' => 'Dollar quotation',
+            'items' => [[
+                'description' => 'Coordination',
+                'qty' => 1,
+                'unit_price' => 100,
+            ]],
+        ];
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertSessionHasErrors('currency');
+        $this->actingAs($finance)->post(route('exchange.store'), [
+            'rates' => ['USD' => 84.5],
+        ])->assertForbidden();
+
+        $this->actingAs($director)->post(route('exchange.store'), [
+            'rates' => ['USD' => 84.5, 'EUR' => 92],
+        ])->assertRedirect();
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertRedirect();
+        $quotation = Quotation::query()->where('subject', 'Dollar quotation')->firstOrFail();
+        $this->assertSame('USD', $quotation->currency);
+        $this->assertSame('84.5000', $quotation->exchange_rate);
+        $this->assertSame('100.00', $quotation->subtotal);
+
+        $this->actingAs($finance)->post(route('quotations.invoice', $quotation))->assertRedirect();
+        $invoice = Invoice::query()->where('quotation_id', $quotation->id)->firstOrFail();
+        $this->assertSame('8450.00', $invoice->subtotal);
+    }
 }

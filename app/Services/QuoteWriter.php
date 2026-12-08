@@ -13,12 +13,13 @@ use App\Support\DriveLibrary;
 use App\Support\IndianGst;
 use App\Support\QuoteMath;
 use App\Support\Sequences;
+use App\Support\WeeklyRates;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class QuoteWriter
 {
-    public function __construct(private CustomerAlignment $alignment) {}
+    public function __construct(private CustomerAlignment $alignment, private WeeklyRates $rates) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -60,8 +61,23 @@ class QuoteWriter
             $customer instanceof Customer ? $customer->gstin : null,
         );
         $sections = $this->cleanSections($data['sections'] ?? null);
+        $currency = strtoupper(is_string($data['currency'] ?? null) && $data['currency'] !== '' ? $data['currency'] : 'INR');
 
-        $saved = DB::transaction(function () use ($quotation, $data, $user, $math, $gst, $projectId, $leadId, $sections): Quotation {
+        if (! array_key_exists($currency, $this->rates->currencies())) {
+            throw ValidationException::withMessages([
+                'currency' => 'Choose a supported currency.',
+            ]);
+        }
+
+        $exchange = $this->rates->rate($currency);
+
+        if ($exchange === null) {
+            throw ValidationException::withMessages([
+                'currency' => 'The admin has not set this week\'s '.$currency.' rate yet.',
+            ]);
+        }
+
+        $saved = DB::transaction(function () use ($quotation, $data, $user, $math, $gst, $projectId, $leadId, $sections, $currency, $exchange): Quotation {
             $quotation ??= new Quotation([
                 'number' => Sequences::next('Q', Quotation::class, 'number', true),
                 'owner_id' => $user->id,
@@ -85,6 +101,8 @@ class QuoteWriter
                 'terms' => ($data['terms'] ?? '') !== '' ? $data['terms'] : Catalog::terms(),
                 'subtotal' => $math['subtotal'],
                 'tax_rate' => $math['tax_rate'],
+                'currency' => $currency,
+                'exchange_rate' => $exchange,
                 ...$gst,
             ]);
 

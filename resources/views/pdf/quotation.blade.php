@@ -124,8 +124,8 @@
                     <td>{{ $item->lab?->name ?? '—' }}</td>
                     <td class="num">{{ $item->tat_days ? $item->tat_days.' d' : '—' }}</td>
                     <td class="num">{{ rtrim(rtrim(number_format((float) $item->qty, 2, '.', ''), '0'), '.') }}</td>
-                    <td class="num">{{ \App\Support\Money::inr((float) $item->unit_price) }}</td>
-                    <td class="num">{{ \App\Support\Money::inr((float) $item->amount) }}</td>
+                    <td class="num">{{ \App\Support\Money::format((float) $item->unit_price, $quotation->currency) }}</td>
+                    <td class="num">{{ \App\Support\Money::format((float) $item->amount, $quotation->currency) }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -141,7 +141,7 @@
                 <table class="totals">
                     <tr>
                         <td class="muted">Subtotal</td>
-                        <td class="right">{{ \App\Support\Money::inr((float) $quotation->subtotal) }}</td>
+                        <td class="right">{{ \App\Support\Money::format((float) $quotation->subtotal, $quotation->currency) }}</td>
                     </tr>
                     @include('pdf.gst-rows', [
                         'taxable' => $quotation->subtotal,
@@ -154,10 +154,11 @@
                         'tax_rate' => $quotation->tax_rate,
                         'tax_amount' => $quotation->tax_amount,
                         'state_tax' => $state_tax ?? 'SGST',
+                        'currency' => $quotation->currency,
                     ])
                     <tr>
                         <td class="grand">Total</td>
-                        <td class="right grand">{{ \App\Support\Money::inr((float) $quotation->total) }}</td>
+                        <td class="right grand">{{ \App\Support\Money::format((float) $quotation->total, $quotation->currency) }}</td>
                     </tr>
                 </table>
             </td>

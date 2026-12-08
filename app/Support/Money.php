@@ -22,4 +22,18 @@ class Money
 
         return ($negative ? '-' : '').'₹'.$integer.'.'.$decimal;
     }
+
+    public static function format(float|int|string|null $amount, ?string $currency = 'INR'): string
+    {
+        $code = is_string($currency) && $currency !== '' ? strtoupper($currency) : 'INR';
+
+        if ($code === 'INR') {
+            return self::inr($amount);
+        }
+
+        $value = (float) $amount;
+        $formatted = number_format(abs($value), 2, '.', ',');
+
+        return ($value < 0 ? '-' : '').$code.' '.$formatted;
+    }
 }

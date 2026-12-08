@@ -16,6 +16,8 @@ type PublicQuote = {
     notes: string | null;
     terms: string | null;
     decision_note: string | null;
+    currency?: string;
+    exchange_rate?: string | number | null;
     prepared_by: string | null;
     customer: {
         legal_name: string;
@@ -86,6 +88,8 @@ export default function PublicQuotation({
                         terms={quotation.terms ?? ''}
                         customer={quotation.customer}
                         forCustomer
+                        currency={quotation.currency ?? 'INR'}
+                        exchangeRate={quotation.exchange_rate}
                         lines={quotation.lines}
                     />
                     <section className="no-print mt-4 rounded-xl border bg-white p-5 shadow-sm">

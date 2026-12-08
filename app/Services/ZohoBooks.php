@@ -152,12 +152,15 @@ class ZohoBooks
     private function lines(Quotation $quotation): array
     {
         $tax = (float) $quotation->tax_rate;
+        $factor = $quotation->currency !== 'INR' && (float) $quotation->exchange_rate > 0
+            ? (float) $quotation->exchange_rate
+            : 1.0;
         $lines = [];
 
         foreach ($quotation->items as $item) {
             $lines[] = [
                 'name' => $item->description,
-                'rate' => (float) $item->unit_price,
+                'rate' => round((float) $item->unit_price * $factor, 2),
                 'quantity' => (float) $item->qty,
                 'tax_percentage' => $tax > 0 ? $tax : 18.0,
             ];

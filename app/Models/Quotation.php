@@ -39,6 +39,8 @@ use Illuminate\Support\Carbon;
  * @property string $sgst_amount
  * @property string $igst_amount
  * @property string $total
+ * @property string $currency
+ * @property string $exchange_rate
  * @property string|null $share_token
  * @property Carbon|null $shared_at
  * @property Carbon|null $decided_at
@@ -53,6 +55,7 @@ class Quotation extends Model
     protected $fillable = [
         'number', 'customer_id', 'project_id', 'quotation_template_id', 'lead_id', 'work_category_id', 'owner_id', 'status', 'issue_date', 'valid_until',
         'subject', 'service_name', 'certification_type', 'timeline', 'sections', 'notes', 'terms', 'subtotal', 'tax_rate', 'tax_amount', 'total',
+        'currency', 'exchange_rate',
         'place_of_supply', 'gst_code', 'supply_kind',
         'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',
         'share_token', 'shared_at', 'decided_at', 'decision_note',
@@ -84,6 +87,7 @@ class Quotation extends Model
             'sgst_amount' => 'decimal:2',
             'igst_amount' => 'decimal:2',
             'total' => 'decimal:2',
+            'exchange_rate' => 'decimal:4',
             'sections' => 'array',
             'shared_at' => 'datetime',
             'decided_at' => 'datetime',

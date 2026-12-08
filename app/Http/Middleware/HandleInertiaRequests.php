@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use App\Support\Catalog;
+use App\Support\WeeklyRates;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -45,6 +46,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'abilities' => $request->user() instanceof User ? $request->user()->abilityList() : (object) [],
             'firm' => config('meridian.firm'),
+            'exchange' => app(WeeklyRates::class)->snapshot(),
             'catalog' => [
                 'lead_stages' => Catalog::map('lead_stages'),
                 'lead_sources' => Catalog::map('lead_sources'),

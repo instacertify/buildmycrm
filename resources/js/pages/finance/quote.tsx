@@ -18,7 +18,14 @@ import { Letterhead } from '@/components/meridian/letterhead';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { controlClass, indianGst, inr, quoteTotals, useCan } from '@/lib/crm';
+import {
+    controlClass,
+    indianGst,
+    inr,
+    money,
+    quoteTotals,
+    useCan,
+} from '@/lib/crm';
 
 type Customer = {
     id: number;
@@ -74,6 +81,8 @@ type Quote = {
     lead?: { id: number; company: string; stage: string } | null;
     zoho_estimate_number?: string | null;
     decision_note?: string | null;
+    currency?: string;
+    exchange_rate?: string | number;
 };
 
 type LibraryTemplate = {
@@ -173,6 +182,7 @@ const schema = z.object({
     lead_id: z.string().optional(),
     work_category_id: z.string().optional(),
     status: z.string().min(1),
+    currency: z.string().min(3),
     issue_date: z.string().min(1),
     valid_until: z.string().min(1),
     subject: z.string().min(3),
@@ -219,7 +229,7 @@ export default function QuotePage({
     templates?: LibraryTemplate[];
     defaults?: QuoteDefaults;
 }) {
-    const { catalog, firm, auth } = usePage().props;
+    const { catalog, firm, auth, exchange } = usePage().props;
     const can = useCan('finance');
     const canProjects = useCan('projects');
     const [tab, setTab] = useState<'details' | 'lines' | 'sections'>('details');
@@ -252,6 +262,7 @@ export default function QuotePage({
                       ? String(quotation.work_category_id)
                       : '',
                   status: quotation.status,
+                  currency: quotation.currency ?? 'INR',
                   issue_date: quotation.issue_date.slice(0, 10),
                   valid_until: quotation.valid_until.slice(0, 10),
                   subject: quotation.subject,
@@ -283,6 +294,7 @@ export default function QuotePage({
                   lead_id: defaults.lead_id ? String(defaults.lead_id) : '',
                   work_category_id: '',
                   status: 'draft',
+                  currency: 'INR',
                   issue_date: today,
                   valid_until: later,
                   subject:
@@ -409,6 +421,10 @@ export default function QuotePage({
         },
         { instacertify: 0, govt: 0, lab: 0 },
     );
+
+    const quoteCurrency = form.watch('currency') || 'INR';
+    const weekRate =
+        quoteCurrency === 'INR' ? 1 : exchange.rates[quoteCurrency];
 
     function payload(data: QuoteValues) {
         return {
@@ -941,6 +957,27 @@ export default function QuotePage({
                                             {...form.register('timeline')}
                                         />
                                     </Field>
+                                    <Field label="Currency">
+                                        <select
+                                            className={controlClass}
+                                            {...form.register('currency')}
+                                        >
+                                            {Object.entries(
+                                                exchange.currencies,
+                                            ).map(([code, currency]) => (
+                                                <option key={code} value={code}>
+                                                    {code} · {currency.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                    {quoteCurrency !== 'INR' ? (
+                                        <p className="text-xs text-[#8a6a00] sm:col-span-2">
+                                            {weekRate
+                                                ? `This week's rate: 1 ${quoteCurrency} = ₹${Number(weekRate).toFixed(4)}. The customer sees ${quoteCurrency}. Invoices are converted to rupees.`
+                                                : `The admin has not set this week's ${quoteCurrency} rate yet. Save the rate before this quotation can be stored.`}
+                                        </p>
+                                    ) : null}
                                     <Field label="Status">
                                         <select
                                             className={controlClass}
@@ -1223,7 +1260,7 @@ export default function QuotePage({
                                                 <span className="text-xs text-muted-foreground">
                                                     Line total:{' '}
                                                     <strong className="font-mono text-foreground">
-                                                        {inr(
+                                                        {money(
                                                             (Number(
                                                                 values.items?.[
                                                                     index
@@ -1236,6 +1273,7 @@ export default function QuotePage({
                                                                     ]
                                                                         ?.unit_price,
                                                                 ) || 0),
+                                                            quoteCurrency,
                                                         )}
                                                     </strong>
                                                 </span>
@@ -1330,7 +1368,10 @@ export default function QuotePage({
                                             Instacertify fees
                                         </p>
                                         <p className="mt-1 font-mono text-sm font-semibold text-[#225175]">
-                                            {inr(feeBreakdown.instacertify)}
+                                            {money(
+                                                feeBreakdown.instacertify,
+                                                quoteCurrency,
+                                            )}
                                         </p>
                                     </div>
                                     <div>
@@ -1338,9 +1379,10 @@ export default function QuotePage({
                                             Lab / Govt fees
                                         </p>
                                         <p className="mt-1 font-mono text-sm font-semibold text-[#a35c00]">
-                                            {inr(
+                                            {money(
                                                 feeBreakdown.govt +
                                                     feeBreakdown.lab,
+                                                quoteCurrency,
                                             )}
                                         </p>
                                     </div>
@@ -1351,7 +1393,7 @@ export default function QuotePage({
                                                 : `CGST + ${gst.stateTax}`}
                                         </p>
                                         <p className="mt-1 font-mono text-sm font-semibold">
-                                            {inr(totals.tax)}
+                                            {money(totals.tax, quoteCurrency)}
                                         </p>
                                     </div>
                                     <div>
@@ -1359,7 +1401,7 @@ export default function QuotePage({
                                             Grand total
                                         </p>
                                         <p className="mt-1 font-mono text-base font-bold text-[#007a47]">
-                                            {inr(totals.total)}
+                                            {money(totals.total, quoteCurrency)}
                                         </p>
                                     </div>
                                 </Panel>
@@ -1446,6 +1488,8 @@ export default function QuotePage({
                             preparedBy={
                                 quotation?.owner?.name ?? auth.user?.name
                             }
+                            currency={quoteCurrency}
+                            exchangeRate={weekRate}
                             lines={(values.items ?? []).map((item) => {
                                 const standard = offers.find(
                                     (offer) =>
