@@ -79,6 +79,9 @@ export default function ProjectsIndex({
     const initialCustomer = Number(params.get('customer') || 0);
 
     const [open, setOpen] = useState(params.get('new') === '1');
+    const [parts, setParts] = useState<string[]>(['testing', 'certification']);
+    const [otherTitle, setOtherTitle] = useState('');
+    const [otherError, setOtherError] = useState('');
     const [view, setView] = useState<'groups' | 'kanban'>('groups');
     const [showCategories, setShowCategories] = useState(false);
     const [search, setSearch] = useState('');
@@ -151,7 +154,7 @@ export default function ProjectsIndex({
             <Page
                 eyebrow="Monday-style execution"
                 title="Projects"
-                description="Color-coded project board. Click any status, priority or health block to update on the spot."
+                description="A project is the client's engagement. Testing, certification, renewal, AMC, and other work sit on it."
                 actions={
                     <>
                         <div className="flex rounded-lg border bg-card p-0.5">
@@ -570,14 +573,25 @@ export default function ProjectsIndex({
                     </DialogHeader>
                     <form
                         className="grid gap-3"
-                        onSubmit={form.handleSubmit((values) =>
+                        onSubmit={form.handleSubmit((values) => {
+                            if (
+                                parts.includes('other') &&
+                                otherTitle.trim() === ''
+                            ) {
+                                setOtherError('Name the other work.');
+
+                                return;
+                            }
+                            setOtherError('');
                             router.post('/projects', {
                                 ...values,
                                 target_date: values.target_date || null,
                                 work_category_id:
                                     values.work_category_id || null,
-                            }),
-                        )}
+                                parts,
+                                other_title: otherTitle.trim() || null,
+                            });
+                        })}
                     >
                         <Field label="Customer">
                             <select
@@ -603,6 +617,61 @@ export default function ProjectsIndex({
                         <Field label="Summary">
                             <Input {...form.register('summary')} />
                         </Field>
+                        <fieldset className="grid gap-2">
+                            <legend className="text-sm font-medium">
+                                Work on this project
+                            </legend>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {(
+                                    [
+                                        ['testing', 'Testing'],
+                                        ['certification', 'Certification'],
+                                        ['renewal', 'Renewal'],
+                                        ['amc', 'AMC'],
+                                        ['other', 'Other'],
+                                    ] as const
+                                ).map(([key, label]) => (
+                                    <label
+                                        key={key}
+                                        className="flex items-center gap-2 text-sm"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={parts.includes(key)}
+                                            onChange={(event) =>
+                                                setParts((current) =>
+                                                    event.target.checked
+                                                        ? [...current, key]
+                                                        : current.filter(
+                                                              (item) =>
+                                                                  item !== key,
+                                                          ),
+                                                )
+                                            }
+                                        />
+                                        {label}
+                                    </label>
+                                ))}
+                            </div>
+                            {parts.includes('other') ? (
+                                <>
+                                    <Input
+                                        value={otherTitle}
+                                        aria-label="Name of the other work"
+                                        placeholder="Name the other work"
+                                        onChange={(event) => {
+                                            setOtherTitle(event.target.value);
+                                            setOtherError('');
+                                        }}
+                                    />
+                                    {otherError ? (
+                                        <p className="text-xs text-destructive">
+                                            {otherError}
+                                        </p>
+                                    ) : null}
+                                </>
+                            ) : null}
+                        </fieldset>
                         <Field label="Category of work">
                             <select
                                 className={controlClass}

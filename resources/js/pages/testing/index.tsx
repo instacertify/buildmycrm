@@ -244,7 +244,7 @@ export default function TestingIndex({
             <Page
                 eyebrow="Laboratory"
                 title="Testing"
-                description="Every test belongs to a customer. Pick the standard, then choose a laboratory that runs it. The cheapest price and the shortest lead time are marked."
+                description="A test belongs to the client's project. Pick the standard, then a laboratory that runs it. The cheapest price and the shortest lead time are marked."
                 actions={
                     can.write ? (
                         <Button type="button" onClick={() => setOpen(true)}>
@@ -333,7 +333,7 @@ export default function TestingIndex({
                                 ))}
                             </select>
                         </Field>
-                        <Field label="Project">
+                        <Field label="Project for this client">
                             <select
                                 className={controlClass}
                                 {...form.register('project_id')}

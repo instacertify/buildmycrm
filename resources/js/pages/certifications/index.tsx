@@ -31,6 +31,7 @@ type Cert = {
 
 const schema = z.object({
     customer_id: z.coerce.number().int().positive(),
+    project_id: z.string().optional(),
     scheme: z.string().min(1),
     subtype: z.string().optional(),
     product: z.string().min(2),
@@ -41,10 +42,12 @@ const schema = z.object({
 export default function CertificationsIndex({
     certifications,
     customers,
+    projects,
     people,
 }: {
     certifications: Cert[];
     customers: { id: number; brand_name: string }[];
+    projects: { id: number; code: string; name: string; customer_id: number }[];
     people: Person[];
 }) {
     const { catalog, auth } = usePage().props;
@@ -54,6 +57,7 @@ export default function CertificationsIndex({
             ? new URLSearchParams(window.location.search)
             : new URLSearchParams();
     const initialCustomer = Number(params.get('customer') || 0);
+    const initialProject = params.get('project') ?? '';
     const [scheme, setScheme] = useState('BIS');
     const [open, setOpen] = useState(params.get('new') === '1');
     const stages = catalog.cert_schemes[scheme]?.stages ?? {};
@@ -65,6 +69,7 @@ export default function CertificationsIndex({
         resolver: zodResolver(schema),
         defaultValues: {
             customer_id: initialCustomer || customers[0]?.id || 0,
+            project_id: initialProject,
             scheme: 'BIS',
             subtype: 'CRS',
             product: '',
@@ -84,7 +89,7 @@ export default function CertificationsIndex({
             <Page
                 eyebrow="Laboratory"
                 title="Certification files"
-                description="BIS, WPC, EPR and LMPC, each with the stage it is actually in."
+                description="A certification file belongs to the client's project. BIS, WPC, EPR and LMPC each keep the stage they are actually in."
                 actions={
                     can.write ? (
                         <Button type="button" onClick={() => setOpen(true)}>
@@ -169,7 +174,10 @@ export default function CertificationsIndex({
                     <form
                         className="grid gap-3"
                         onSubmit={form.handleSubmit((values) =>
-                            router.post('/certifications', values),
+                            router.post('/certifications', {
+                                ...values,
+                                project_id: values.project_id || null,
+                            }),
                         )}
                     >
                         <Field label="Customer">
@@ -185,6 +193,28 @@ export default function CertificationsIndex({
                                         {customer.brand_name}
                                     </option>
                                 ))}
+                            </select>
+                        </Field>
+                        <Field label="Project for this client">
+                            <select
+                                className={controlClass}
+                                {...form.register('project_id')}
+                            >
+                                <option value="">None yet</option>
+                                {projects
+                                    .filter(
+                                        (project) =>
+                                            project.customer_id ===
+                                            Number(form.watch('customer_id')),
+                                    )
+                                    .map((project) => (
+                                        <option
+                                            key={project.id}
+                                            value={project.id}
+                                        >
+                                            {project.code} · {project.name}
+                                        </option>
+                                    ))}
                             </select>
                         </Field>
                         <Field label="Scheme">

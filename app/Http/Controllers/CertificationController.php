@@ -41,6 +41,12 @@ class CertificationController extends Controller
     {
         $this->authorizeModule('certifications', true);
         $data = $this->validated($request);
+
+        if (! empty($data['project_id'])) {
+            $project = Project::query()->find($data['project_id']);
+            abort_unless($project instanceof Project && $project->customer_id === (int) $data['customer_id'], 422);
+        }
+
         $data['code'] = Sequences::next('CER', Certification::class, 'code');
         $certification = Certification::query()->create($data);
         $this->writeSteps($certification);
