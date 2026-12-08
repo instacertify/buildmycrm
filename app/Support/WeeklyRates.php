@@ -96,12 +96,17 @@ class WeeklyRates
     public function snapshot(): array
     {
         $start = $this->weekStart();
+        $rates = $this->rates();
+        $missing = array_values(array_filter(
+            $this->foreign(),
+            fn (string $code): bool => ! isset($rates[$code]),
+        ));
 
         return [
             'week_start' => $start->toDateString(),
             'week_label' => $start->format('j M Y'),
-            'rates' => $this->rates(),
-            'missing' => $this->missing(),
+            'rates' => $rates,
+            'missing' => $missing,
             'currencies' => $this->currencies(),
         ];
     }
