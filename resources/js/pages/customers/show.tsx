@@ -72,6 +72,8 @@ type Customer = {
         code: string;
         status: string;
         description: string;
+        expected_on?: string | null;
+        location?: string | null;
     }[];
     document_requests: {
         id: number;
@@ -80,6 +82,7 @@ type Customer = {
         status: string;
         category: string | null;
         certification_id: number | null;
+        items?: { id: number; name: string; received: boolean }[];
     }[];
     certifications: {
         id: number;
@@ -94,6 +97,10 @@ type Customer = {
         subject?: string;
         status: string;
         total: string;
+        shared_at?: string | null;
+        decided_at?: string | null;
+        decision_note?: string | null;
+        issue_date?: string | null;
     }[];
     invoices: {
         id: number;
@@ -124,9 +131,9 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
     const canProjects = useCan('projects');
     const canTesting = useCan('testing');
     const canCerts = useCan('certifications');
-    const [tab, setTab] = useState<'overview' | 'drive' | 'work' | 'finance'>(
-        'overview',
-    );
+    const [tab, setTab] = useState<
+        'overview' | 'record' | 'drive' | 'work' | 'finance'
+    >('overview');
     const folders = customer.drive_nodes.filter(
         (node) => node.kind === 'folder',
     );
@@ -149,6 +156,39 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
             sum + Math.max(0, Number(inv.total) - Number(inv.amount_paid)),
         0,
     );
+    const sharedQuotes = customer.quotations.filter(
+        (quote) =>
+            quote.shared_at ||
+            ['sent', 'accepted', 'declined'].includes(quote.status),
+    );
+    const customerActions = [
+        ...customer.quotations
+            .filter((quote) => ['accepted', 'declined'].includes(quote.status))
+            .map((quote) => ({
+                id: `quote-${quote.id}`,
+                when: quote.decided_at || quote.shared_at || quote.issue_date,
+                text:
+                    quote.status === 'accepted'
+                        ? `Accepted ${quote.number}${quote.decision_note ? `: ${quote.decision_note}` : ''}`
+                        : `Disapproved ${quote.number}${quote.decision_note ? `: ${quote.decision_note}` : ''}`,
+            })),
+        ...customer.document_requests.flatMap((request) =>
+            (request.items ?? [])
+                .filter((item) => item.received)
+                .map((item) => ({
+                    id: `doc-${item.id}`,
+                    when: null,
+                    text: `Provided ${item.name} on ${request.code}`,
+                })),
+        ),
+        ...customer.samples
+            .filter((sample) => sample.status !== 'awaited')
+            .map((sample) => ({
+                id: `sample-${sample.id}`,
+                when: sample.expected_on ?? null,
+                text: `${sample.code} · ${sample.description} · ${labelOf(catalog.sample_statuses, sample.status)}`,
+            })),
+    ];
 
     function changeStatus(status: string) {
         router.patch(
@@ -278,6 +318,10 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                         {(
                             [
                                 ['overview', 'Overview'],
+                                [
+                                    'record',
+                                    `With the customer (${sharedQuotes.length + customerActions.length})`,
+                                ],
                                 [
                                     'work',
                                     `Work (${customer.projects.length + customer.test_orders.length + customer.certifications.length})`,
@@ -483,6 +527,137 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                             <p className="text-xs text-muted-foreground">
                                 {customer.notes}
                             </p>
+                        </Panel>
+                    </div>
+                ) : null}
+
+                {tab === 'record' ? (
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        <Panel className="p-4">
+                            <div className="flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-sm font-semibold">
+                                        Quotations shared
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Proposals this customer has been sent,
+                                        and what they decided.
+                                    </p>
+                                </div>
+                                {canFinance.write ? (
+                                    <Button asChild size="sm" variant="outline">
+                                        <Link
+                                            href={`/finance/quotations/create?customer=${customer.id}`}
+                                        >
+                                            + New quotation
+                                        </Link>
+                                    </Button>
+                                ) : null}
+                            </div>
+                            {sharedQuotes.length === 0 ? (
+                                <p className="mt-4 text-sm text-muted-foreground">
+                                    Nothing has been shared yet. Drafts stay on
+                                    the finance tab until they are sent.
+                                </p>
+                            ) : (
+                                <div className="mt-3 divide-y">
+                                    {sharedQuotes.map((quote) => (
+                                        <div
+                                            key={quote.id}
+                                            className="py-3 text-sm"
+                                        >
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <Link
+                                                    href={`/finance/quotations/${quote.id}`}
+                                                    className="font-mono text-xs font-semibold text-[#225175] hover:underline"
+                                                >
+                                                    {quote.number}
+                                                </Link>
+                                                <StatusPill
+                                                    value={quote.status}
+                                                    label={labelOf(
+                                                        catalog.quote_statuses,
+                                                        quote.status,
+                                                    )}
+                                                />
+                                                <span className="font-mono font-semibold">
+                                                    {inr(quote.total)}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1">
+                                                {quote.subject}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {quote.shared_at
+                                                    ? `Shared ${formatDate(quote.shared_at)}`
+                                                    : `Issued ${formatDate(quote.issue_date ?? null)}`}
+                                                {quote.decided_at
+                                                    ? ` · Decided ${formatDate(quote.decided_at)}`
+                                                    : ''}
+                                            </p>
+                                            {quote.decision_note ? (
+                                                <p className="mt-1 text-xs">
+                                                    {quote.decision_note}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </Panel>
+                        <Panel className="p-4">
+                            <p className="text-sm font-semibold">
+                                What this customer did
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                Decisions, papers they provided, and samples
+                                that moved past awaited.
+                            </p>
+                            {customerActions.length === 0 ? (
+                                <p className="mt-4 text-sm text-muted-foreground">
+                                    No customer action recorded yet.
+                                </p>
+                            ) : (
+                                <div className="mt-3 space-y-2">
+                                    {customerActions.map((action) => (
+                                        <p
+                                            key={action.id}
+                                            className="border-l-2 border-[#00c875] pl-3 text-sm"
+                                        >
+                                            {action.when ? (
+                                                <span className="text-muted-foreground">
+                                                    {formatDate(action.when)}{' '}
+                                                    ·{' '}
+                                                </span>
+                                            ) : null}
+                                            {action.text}
+                                        </p>
+                                    ))}
+                                </div>
+                            )}
+                            <p className="mt-5 text-sm font-semibold">
+                                Desk activity
+                            </p>
+                            <div className="mt-3 space-y-2">
+                                {customer.activities
+                                    .slice(0, 12)
+                                    .map((activity) => (
+                                        <p
+                                            key={activity.id}
+                                            className="border-l-2 border-[#225175]/30 pl-3 text-sm"
+                                        >
+                                            <span className="text-muted-foreground">
+                                                {formatDate(
+                                                    activity.created_at,
+                                                )}{' '}
+                                                ·{' '}
+                                                {activity.user?.name ?? 'Desk'}{' '}
+                                                ·{' '}
+                                            </span>
+                                            {activity.body}
+                                        </p>
+                                    ))}
+                            </div>
                         </Panel>
                     </div>
                 ) : null}

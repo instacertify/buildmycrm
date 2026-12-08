@@ -91,7 +91,7 @@ class LeadController extends Controller
             DriveLibrary::seedFolders($customer, $user->id);
             $lead->update([
                 'customer_id' => $customer->id,
-                'stage' => in_array($lead->stage, ['new', 'qualified', 'scoping'], true) ? 'quoted' : $lead->stage,
+                'stage' => in_array($lead->stage, ['new', 'contacted', 'qualified', 'scoping'], true) ? 'quoted' : $lead->stage,
             ]);
             $this->note($lead, $user, 'stage', 'Customer '.$customer->code.' opened for quotation.');
             ActivityLogger::log($customer->id, 'customer', 'Customer opened from lead '.$lead->company.' to prepare a quotation.', $customer);
@@ -183,6 +183,9 @@ class LeadController extends Controller
             'next_follow_up' => ['nullable', 'date'],
             'city' => ['nullable', 'string', 'max:80'],
             'product_interest' => ['nullable', 'string', 'max:240'],
+            'request_category' => ['nullable', 'string', 'max:80'],
+            'project_type' => ['nullable', 'string', 'max:120'],
+            'whatsapp' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string'],
             'lost_reason' => ['nullable', 'string', 'max:240'],
         ]);

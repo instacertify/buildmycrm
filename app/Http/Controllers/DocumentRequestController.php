@@ -123,7 +123,7 @@ class DocumentRequestController extends Controller
         $this->authorizeModule('customers', true);
         $data = $request->validate(['received' => ['required', 'boolean']]);
         $documentRequestItem->update(['received' => $data['received']]);
-        $requestModel = $documentRequestItem->request;
+        $requestModel = $documentRequestItem->request()->first();
 
         if ($requestModel instanceof DocumentRequest) {
             $total = $requestModel->items()->count();
@@ -131,6 +131,14 @@ class DocumentRequestController extends Controller
             $requestModel->update([
                 'status' => $received === 0 ? 'sent' : ($received >= $total ? 'complete' : 'partial'),
             ]);
+            ActivityLogger::log(
+                (int) $requestModel->customer_id,
+                'documents',
+                $documentRequestItem->received
+                    ? 'Customer provided '.$documentRequestItem->name.' on '.$requestModel->code.'.'
+                    : $documentRequestItem->name.' is still outstanding on '.$requestModel->code.'.',
+                $requestModel,
+            );
         }
 
         $this->toast($documentRequestItem->received ? 'Document received.' : 'Document marked outstanding.');

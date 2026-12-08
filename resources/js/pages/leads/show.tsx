@@ -42,6 +42,10 @@ type Lead = {
     next_follow_up: string | null;
     city: string | null;
     product_interest: string | null;
+    request_category: string | null;
+    project_type: string | null;
+    whatsapp: string | null;
+    source_detail: string | null;
     notes: string | null;
     lost_reason: string | null;
     owner?: { name: string; title?: string | null } | null;
@@ -363,6 +367,24 @@ export default function LeadShow({
                                     {inr(lead.estimated_value)}
                                 </span>
                             </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-muted-foreground">
+                                    Needs
+                                </span>
+                                <span className="text-right">
+                                    {lead.request_category || '—'}
+                                </span>
+                            </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-muted-foreground">
+                                    Service
+                                </span>
+                                <span className="text-right">
+                                    {lead.project_type ||
+                                        lead.product_interest ||
+                                        '—'}
+                                </span>
+                            </div>
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">
                                     Source
@@ -371,6 +393,11 @@ export default function LeadShow({
                                     {labelOf(catalog.lead_sources, lead.source)}
                                 </span>
                             </div>
+                            {lead.source_detail ? (
+                                <p className="text-xs text-muted-foreground">
+                                    {lead.source_detail}
+                                </p>
+                            ) : null}
                             <div className="rounded-lg bg-[#f7fbfd] p-3 text-xs">
                                 <p className="font-semibold text-foreground">
                                     {lead.contact_name}
@@ -384,6 +411,16 @@ export default function LeadShow({
                                     <p className="text-muted-foreground">
                                         {lead.phone}
                                     </p>
+                                ) : null}
+                                {lead.whatsapp || lead.phone ? (
+                                    <a
+                                        className="mt-1 inline-block font-semibold text-[#007a47] hover:underline"
+                                        href={`https://wa.me/${(lead.whatsapp || lead.phone || '').replace(/\D/g, '')}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        Open WhatsApp
+                                    </a>
                                 ) : null}
                             </div>
                             {can.write ? (

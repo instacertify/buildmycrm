@@ -42,6 +42,7 @@ return [
 
     'lead_stages' => [
         'new' => 'New',
+        'contacted' => 'Contacted',
         'qualified' => 'Qualified',
         'scoping' => 'Scoping',
         'quoted' => 'Quoted',

@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import {
     BoardGroup,
+    MonthGrid,
     StatusBattery,
     StatusCell,
     statusColor,
@@ -38,6 +39,10 @@ type Lead = {
     next_follow_up: string | null;
     city: string | null;
     product_interest: string | null;
+    request_category: string | null;
+    project_type: string | null;
+    whatsapp: string | null;
+    source_detail: string | null;
     notes: string | null;
     lost_reason: string | null;
     owner?: { name: string } | null;
@@ -56,12 +61,30 @@ const schema = z.object({
     next_follow_up: z.string().optional(),
     city: z.string().optional(),
     product_interest: z.string().optional(),
+    request_category: z.string().optional(),
+    project_type: z.string().optional(),
+    whatsapp: z.string().optional(),
     notes: z.string().optional(),
 });
 
+function todayKey(): string {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+
+    return `${now.getFullYear()}-${month}-${day}`;
+}
+
 function isOverdue(value: string | null): boolean {
     if (!value) return false;
-    return new Date(value) < new Date(new Date().toDateString());
+
+    return value.slice(0, 10) < todayKey();
+}
+
+function isDue(value: string | null): boolean {
+    if (!value) return false;
+
+    return value.slice(0, 10) <= todayKey();
 }
 
 export default function LeadsIndex({
@@ -80,10 +103,12 @@ export default function LeadsIndex({
             : new URLSearchParams();
 
     const [open, setOpen] = useState(params.get('new') === '1');
-    const [mode, setMode] = useState<'board' | 'groups' | 'table'>('board');
+    const [mode, setMode] = useState<
+        'board' | 'groups' | 'table' | 'calendar' | 'library'
+    >('board');
     const [filter, setFilter] = useState<
-        'all' | 'mine' | 'overdue' | 'website'
-    >('all');
+        'open' | 'due' | 'mine' | 'won' | 'lost' | 'website' | 'all'
+    >(params.get('stage') ? 'all' : 'open');
     const [stageFilter, setStageFilter] = useState<string>(
         params.get('stage') ?? 'all',
     );
@@ -108,6 +133,9 @@ export default function LeadsIndex({
             next_follow_up: '',
             city: '',
             product_interest: '',
+            request_category: '',
+            project_type: '',
+            whatsapp: '',
             notes: '',
         },
     });
@@ -115,16 +143,20 @@ export default function LeadsIndex({
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase();
         return leads.filter((lead) => {
+            const openLead = !['won', 'lost'].includes(lead.stage);
+            if (filter === 'open' && !openLead) {
+                return false;
+            }
             if (filter === 'mine' && lead.owner_id !== auth.user?.id) {
                 return false;
             }
-            if (
-                filter === 'overdue' &&
-                !(
-                    !['won', 'lost'].includes(lead.stage) &&
-                    isOverdue(lead.next_follow_up)
-                )
-            ) {
+            if (filter === 'due' && !(openLead && isDue(lead.next_follow_up))) {
+                return false;
+            }
+            if (filter === 'won' && lead.stage !== 'won') {
+                return false;
+            }
+            if (filter === 'lost' && lead.stage !== 'lost') {
                 return false;
             }
             if (filter === 'website' && lead.source !== 'website') {
@@ -139,6 +171,8 @@ export default function LeadsIndex({
                 lead.contact_name,
                 lead.city ?? '',
                 lead.product_interest ?? '',
+                lead.project_type ?? '',
+                lead.request_category ?? '',
                 lead.owner?.name ?? '',
             ]
                 .join(' ')
@@ -153,11 +187,71 @@ export default function LeadsIndex({
     const wonValue = filtered
         .filter((lead) => lead.stage === 'won')
         .reduce((sum, lead) => sum + Number(lead.estimated_value || 0), 0);
-    const overdueCount = leads.filter(
+    const dueCount = leads.filter(
         (lead) =>
-            !['won', 'lost'].includes(lead.stage) &&
-            isOverdue(lead.next_follow_up),
+            !['won', 'lost'].includes(lead.stage) && isDue(lead.next_follow_up),
     ).length;
+    const libraries = useMemo(() => {
+        const groups = new Map<string, Lead[]>();
+        filtered.forEach((lead) => {
+            const name =
+                (
+                    lead.project_type ||
+                    lead.product_interest ||
+                    lead.request_category ||
+                    'General enquiry'
+                ).trim() || 'General enquiry';
+            groups.set(name, [...(groups.get(name) ?? []), lead]);
+        });
+
+        return [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+    }, [filtered]);
+
+    function exportCsv() {
+        const header = [
+            'Company',
+            'Contact',
+            'Email',
+            'Phone',
+            'WhatsApp',
+            'Needs',
+            'Service',
+            'Stage',
+            'Value',
+            'Owner',
+            'Follow-up',
+            'Source',
+        ];
+        const lines = filtered.map((lead) => [
+            lead.company,
+            lead.contact_name,
+            lead.email ?? '',
+            lead.phone ?? '',
+            lead.whatsapp ?? '',
+            lead.request_category ?? '',
+            lead.project_type || lead.product_interest || '',
+            labelOf(catalog.lead_stages, lead.stage),
+            lead.estimated_value,
+            lead.owner?.name ?? '',
+            lead.next_follow_up?.slice(0, 10) ?? '',
+            labelOf(catalog.lead_sources, lead.source),
+        ]);
+        const csv = [header, ...lines]
+            .map((row) =>
+                row
+                    .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
+                    .join(','),
+            )
+            .join('\n');
+        const url = URL.createObjectURL(
+            new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+        );
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'instacertify-leads.csv';
+        link.click();
+        URL.revokeObjectURL(url);
+    }
 
     function move(lead: Lead, stage: string) {
         router.patch(
@@ -258,39 +352,40 @@ export default function LeadsIndex({
         <>
             <Head title="Leads" />
             <Page
-                eyebrow="Zoho-style CRM"
+                eyebrow="Lead desk"
                 title="Lead pipeline"
-                description="Drag cards across stages, click any color block to move a deal, or launch a quotation directly from a lead."
+                description="Work the open book, the follow-up calendar, and the service library. Move a deal from the kanban or open a quotation from the lead."
                 actions={
                     <>
-                        <div className="flex rounded-lg border bg-card p-0.5">
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={mode === 'board' ? 'default' : 'ghost'}
-                                onClick={() => setMode('board')}
-                            >
-                                Kanban
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={
-                                    mode === 'groups' ? 'default' : 'ghost'
-                                }
-                                onClick={() => setMode('groups')}
-                            >
-                                Color board
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={mode === 'table' ? 'default' : 'ghost'}
-                                onClick={() => setMode('table')}
-                            >
-                                Table
-                            </Button>
+                        <div className="flex flex-wrap rounded-lg border bg-card p-0.5">
+                            {(
+                                [
+                                    ['board', 'Kanban'],
+                                    ['calendar', 'Calendar'],
+                                    ['library', 'Library'],
+                                    ['groups', 'Color board'],
+                                    ['table', 'Table'],
+                                ] as const
+                            ).map(([key, label]) => (
+                                <Button
+                                    key={key}
+                                    type="button"
+                                    size="sm"
+                                    variant={mode === key ? 'default' : 'ghost'}
+                                    onClick={() => setMode(key)}
+                                >
+                                    {label}
+                                </Button>
+                            ))}
                         </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={exportCsv}
+                        >
+                            Export
+                        </Button>
                         {can.write ? (
                             <Button type="button" onClick={() => setOpen(true)}>
                                 New lead
@@ -313,9 +408,9 @@ export default function LeadsIndex({
                         accent="#00c875"
                     />
                     <Metric
-                        label="Overdue follow-ups"
-                        value={String(overdueCount)}
-                        hint="Needs a call or email today"
+                        label="Follow-ups due"
+                        value={String(dueCount)}
+                        hint="Today or earlier, still open"
                         accent="#e2445c"
                     />
                     <Panel className="flex flex-col justify-between p-4">
@@ -339,10 +434,13 @@ export default function LeadsIndex({
                     <div className="flex flex-wrap items-center gap-1.5">
                         {(
                             [
-                                ['all', 'All leads'],
-                                ['mine', 'My leads'],
-                                ['overdue', `Overdue (${overdueCount})`],
+                                ['open', 'Open'],
+                                ['due', `Follow-up due (${dueCount})`],
+                                ['mine', 'Assigned to me'],
+                                ['won', 'Won'],
+                                ['lost', 'Lost'],
                                 ['website', 'Website'],
+                                ['all', 'All'],
                             ] as const
                         ).map(([key, label]) => (
                             <button
@@ -376,7 +474,105 @@ export default function LeadsIndex({
                     </div>
                 </div>
 
-                {mode === 'table' ? (
+                {mode === 'calendar' ? (
+                    <MonthGrid
+                        entries={filtered
+                            .filter((lead) => lead.next_follow_up)
+                            .map((lead) => ({
+                                id: String(lead.id),
+                                date: lead.next_follow_up ?? '',
+                                title: lead.company,
+                                meta: lead.contact_name,
+                                href: `/leads/${lead.id}`,
+                                tone: lead.stage,
+                            }))}
+                        onDay={
+                            can.write
+                                ? (iso) => {
+                                      form.setValue('next_follow_up', iso);
+                                      setOpen(true);
+                                  }
+                                : undefined
+                        }
+                    />
+                ) : mode === 'library' ? (
+                    <div className="space-y-4">
+                        {libraries.map(([service, rows]) => (
+                            <BoardGroup
+                                key={service}
+                                title={service}
+                                statusKey={rows[0]?.stage ?? 'new'}
+                                count={rows.length}
+                                summary={inr(
+                                    rows.reduce(
+                                        (sum, lead) =>
+                                            sum +
+                                            Number(lead.estimated_value || 0),
+                                        0,
+                                    ),
+                                )}
+                            >
+                                <div className="divide-y">
+                                    {rows.map((lead) => (
+                                        <div
+                                            key={lead.id}
+                                            className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                                        >
+                                            <div>
+                                                <Link
+                                                    href={`/leads/${lead.id}`}
+                                                    className="font-medium text-[#225175] hover:underline"
+                                                >
+                                                    {lead.company}
+                                                </Link>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {lead.contact_name}
+                                                    {lead.request_category
+                                                        ? ` · ${lead.request_category}`
+                                                        : ''}
+                                                    {lead.city
+                                                        ? ` · ${lead.city}`
+                                                        : ''}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <StatusCell
+                                                    value={lead.stage}
+                                                    options={
+                                                        catalog.lead_stages
+                                                    }
+                                                    disabled={!can.write}
+                                                    onChange={(stage) =>
+                                                        move(lead, stage)
+                                                    }
+                                                />
+                                                {canFinance.write ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            router.post(
+                                                                `/leads/${lead.id}/quote`,
+                                                            )
+                                                        }
+                                                    >
+                                                        Quote
+                                                    </Button>
+                                                ) : null}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </BoardGroup>
+                        ))}
+                        {libraries.length === 0 ? (
+                            <Panel className="p-6 text-sm text-muted-foreground">
+                                No leads in this library view.
+                            </Panel>
+                        ) : null}
+                    </div>
+                ) : mode === 'table' ? (
                     <Panel>
                         <DataTable
                             columns={columns}
@@ -648,6 +844,10 @@ export default function LeadsIndex({
                                     email: values.email || null,
                                     next_follow_up:
                                         values.next_follow_up || null,
+                                    request_category:
+                                        values.request_category || null,
+                                    project_type: values.project_type || null,
+                                    whatsapp: values.whatsapp || null,
                                 },
                                 { onSuccess: () => setOpen(false) },
                             );
@@ -742,9 +942,26 @@ export default function LeadsIndex({
                                 />
                             </Field>
                         </div>
-                        <Field label="What they need">
-                            <Input {...form.register('product_interest')} />
-                        </Field>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label="Needs">
+                                <Input
+                                    placeholder="Testing, certification, inspection"
+                                    {...form.register('request_category')}
+                                />
+                            </Field>
+                            <Field label="Service">
+                                <Input
+                                    placeholder="BIS CRS, WPC ETA, EPR"
+                                    {...form.register('project_type')}
+                                />
+                            </Field>
+                            <Field label="WhatsApp">
+                                <Input {...form.register('whatsapp')} />
+                            </Field>
+                            <Field label="Product">
+                                <Input {...form.register('product_interest')} />
+                            </Field>
+                        </div>
                         <Button
                             type="submit"
                             disabled={form.formState.isSubmitting}

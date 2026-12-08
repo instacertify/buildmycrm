@@ -67,11 +67,12 @@ class CustomerController extends Controller
             'testOrders.standard:id,code,title',
             'testOrders.lab:id,name,city',
             'certifications.owner:id,name',
-            'quotations',
+            'quotations' => fn ($query) => $query->latest('issue_date'),
             'invoices',
-            'samples',
-            'documentRequests',
-            'activities.user:id,name',
+            'samples.lab:id,name',
+            'samples.movements.user:id,name',
+            'documentRequests.items',
+            'activities' => fn ($query) => $query->with('user:id,name')->latest(),
         ]);
 
         return Inertia::render('customers/show', [

@@ -1,7 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import {
+    BoardGroup,
+    MonthGrid,
+    ProgressBar,
+} from '@/components/meridian/board-ui';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, labelOf, useCan } from '@/lib/crm';
 
 type Item = {
@@ -78,6 +83,12 @@ export default function DocumentsIndex({
     const subtypes = Object.keys(
         catalog.service_documents[scheme] ?? {},
     ).filter((key) => key !== '*');
+    const [mode, setMode] = useState<'board' | 'calendar' | 'list'>('board');
+    const shown = requests.filter(
+        (request) =>
+            !initialCustomer ||
+            String(request.customer?.id ?? '') === initialCustomer,
+    );
     const openCertifications = certifications.filter(
         (file) =>
             String(file.customer_id) === customerId &&
@@ -109,96 +120,214 @@ export default function DocumentsIndex({
             <Page
                 eyebrow="Customers"
                 title="Document requests"
-                description="Each request stays on the customer. A certification carries the document list for the service that customer opted for."
+                description="Checklists stay on the customer. Mark each paper as it arrives, and the customer record keeps what they provided."
+                actions={
+                    <div className="flex rounded-lg border bg-card p-0.5">
+                        {(
+                            [
+                                ['board', 'Board'],
+                                ['calendar', 'Calendar'],
+                                ['list', 'Checklists'],
+                            ] as const
+                        ).map(([key, label]) => (
+                            <Button
+                                key={key}
+                                type="button"
+                                size="sm"
+                                variant={mode === key ? 'default' : 'ghost'}
+                                onClick={() => setMode(key)}
+                            >
+                                {label}
+                            </Button>
+                        ))}
+                    </div>
+                }
             >
-                <div className="grid gap-3">
-                    {requests.map((request) => {
-                        const received = request.items.filter(
-                            (item) => item.received,
-                        ).length;
+                {mode === 'calendar' ? (
+                    <MonthGrid
+                        entries={shown
+                            .filter((request) => request.due_on)
+                            .map((request) => ({
+                                id: String(request.id),
+                                date: request.due_on ?? '',
+                                title: request.title,
+                                meta: request.customer?.brand_name,
+                                href: request.customer
+                                    ? `/customers/${request.customer.id}`
+                                    : '/documents',
+                                tone: request.status,
+                            }))}
+                    />
+                ) : mode === 'board' ? (
+                    <div className="space-y-4">
+                        {Object.entries(catalog.document_statuses).map(
+                            ([status, label]) => {
+                                const rows = shown.filter(
+                                    (request) => request.status === status,
+                                );
+                                if (rows.length === 0) return null;
 
-                        return (
-                            <Panel key={request.id} className="p-4">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                    <div>
-                                        <p className="font-mono text-[11px] text-muted-foreground">
-                                            {request.code}
-                                            {request.project
-                                                ? ` · ${request.project.code}`
-                                                : ''}
-                                        </p>
-                                        <h2 className="text-sm font-medium">
-                                            {request.title}
-                                        </h2>
-                                        <p className="text-xs text-muted-foreground">
-                                            {request.customer ? (
-                                                <Link
-                                                    href={`/customers/${request.customer.id}`}
-                                                    className="underline"
-                                                >
-                                                    {
-                                                        request.customer
-                                                            .brand_name
-                                                    }
-                                                </Link>
-                                            ) : (
-                                                '—'
-                                            )}
-                                            {request.certification
-                                                ? ` · ${request.certification.scheme}${request.certification.subtype ? ` ${request.certification.subtype}` : ''}`
-                                                : request.category
-                                                  ? ` · ${request.category}`
-                                                  : ''}
-                                            {request.due_on
-                                                ? ` · due ${formatDate(request.due_on)}`
-                                                : ''}
-                                        </p>
+                                return (
+                                    <BoardGroup
+                                        key={status}
+                                        title={label}
+                                        statusKey={status}
+                                        count={rows.length}
+                                    >
+                                        <div className="grid gap-3 p-3 md:grid-cols-2">
+                                            {rows.map((request) => {
+                                                const received =
+                                                    request.items.filter(
+                                                        (item) => item.received,
+                                                    ).length;
+
+                                                return (
+                                                    <div
+                                                        key={request.id}
+                                                        className="rounded-lg border p-3"
+                                                    >
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <div>
+                                                                <p className="font-mono text-[11px] text-muted-foreground">
+                                                                    {
+                                                                        request.code
+                                                                    }
+                                                                </p>
+                                                                <p className="text-sm font-medium">
+                                                                    {
+                                                                        request.title
+                                                                    }
+                                                                </p>
+                                                                {request.customer ? (
+                                                                    <Link
+                                                                        href={`/customers/${request.customer.id}`}
+                                                                        className="text-xs text-[#225175] hover:underline"
+                                                                    >
+                                                                        {
+                                                                            request
+                                                                                .customer
+                                                                                .brand_name
+                                                                        }
+                                                                    </Link>
+                                                                ) : null}
+                                                            </div>
+                                                            <p className="text-xs text-muted-foreground">
+                                                                {request.due_on
+                                                                    ? formatDate(
+                                                                          request.due_on,
+                                                                      )
+                                                                    : 'No due date'}
+                                                            </p>
+                                                        </div>
+                                                        <div className="mt-2">
+                                                            <ProgressBar
+                                                                done={received}
+                                                                total={
+                                                                    request
+                                                                        .items
+                                                                        .length
+                                                                }
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </BoardGroup>
+                                );
+                            },
+                        )}
+                    </div>
+                ) : (
+                    <div className="grid gap-3">
+                        {shown.map((request) => {
+                            const received = request.items.filter(
+                                (item) => item.received,
+                            ).length;
+
+                            return (
+                                <Panel key={request.id} className="p-4">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-mono text-[11px] text-muted-foreground">
+                                                {request.code}
+                                                {request.project
+                                                    ? ` · ${request.project.code}`
+                                                    : ''}
+                                            </p>
+                                            <h2 className="text-sm font-medium">
+                                                {request.title}
+                                            </h2>
+                                            <p className="text-xs text-muted-foreground">
+                                                {request.customer ? (
+                                                    <Link
+                                                        href={`/customers/${request.customer.id}`}
+                                                        className="underline"
+                                                    >
+                                                        {
+                                                            request.customer
+                                                                .brand_name
+                                                        }
+                                                    </Link>
+                                                ) : (
+                                                    '—'
+                                                )}
+                                                {request.certification
+                                                    ? ` · ${request.certification.scheme}${request.certification.subtype ? ` ${request.certification.subtype}` : ''}`
+                                                    : request.category
+                                                      ? ` · ${request.category}`
+                                                      : ''}
+                                                {request.due_on
+                                                    ? ` · due ${formatDate(request.due_on)}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                        <StatusPill
+                                            value={request.status}
+                                            label={`${labelOf(catalog.document_statuses, request.status)} · ${received}/${request.items.length}`}
+                                        />
                                     </div>
-                                    <StatusPill
-                                        value={request.status}
-                                        label={`${labelOf(catalog.document_statuses, request.status)} · ${received}/${request.items.length}`}
-                                    />
-                                </div>
-                                <ul className="mt-3 grid gap-2">
-                                    {request.items.map((item) => (
-                                        <li key={item.id}>
-                                            <label className="flex items-center gap-2 text-sm">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={item.received}
-                                                    disabled={!can.write}
-                                                    onChange={() =>
-                                                        router.patch(
-                                                            `/document-items/${item.id}`,
-                                                            {
-                                                                received:
-                                                                    !item.received,
-                                                            },
-                                                        )
-                                                    }
-                                                />
-                                                <span
-                                                    className={
-                                                        item.received
-                                                            ? 'text-muted-foreground line-through'
-                                                            : ''
-                                                    }
-                                                >
-                                                    {item.name}
-                                                </span>
-                                            </label>
-                                        </li>
-                                    ))}
-                                </ul>
+                                    <ul className="mt-3 grid gap-2">
+                                        {request.items.map((item) => (
+                                            <li key={item.id}>
+                                                <label className="flex items-center gap-2 text-sm">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={item.received}
+                                                        disabled={!can.write}
+                                                        onChange={() =>
+                                                            router.patch(
+                                                                `/document-items/${item.id}`,
+                                                                {
+                                                                    received:
+                                                                        !item.received,
+                                                                },
+                                                            )
+                                                        }
+                                                    />
+                                                    <span
+                                                        className={
+                                                            item.received
+                                                                ? 'text-muted-foreground line-through'
+                                                                : ''
+                                                        }
+                                                    >
+                                                        {item.name}
+                                                    </span>
+                                                </label>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </Panel>
+                            );
+                        })}
+                        {shown.length === 0 ? (
+                            <Panel className="p-6 text-sm text-muted-foreground">
+                                No document requests yet.
                             </Panel>
-                        );
-                    })}
-                    {requests.length === 0 ? (
-                        <Panel className="p-6 text-sm text-muted-foreground">
-                            No document requests yet.
-                        </Panel>
-                    ) : null}
-                </div>
+                        ) : null}
+                    </div>
+                )}
 
                 {can.write ? (
                     <Panel className="p-4">
