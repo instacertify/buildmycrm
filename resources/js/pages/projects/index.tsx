@@ -11,7 +11,13 @@ import {
     StatusCell,
     statusColor,
 } from '@/components/meridian/board-ui';
-import { Field, Metric, Page, Panel } from '@/components/meridian/ui';
+import {
+    CaptureBlock,
+    Field,
+    Metric,
+    Page,
+    Panel,
+} from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -593,32 +599,38 @@ export default function ProjectsIndex({
                             });
                         })}
                     >
-                        <Field label="Customer">
-                            <select
-                                className={controlClass}
-                                {...form.register('customer_id')}
-                            >
-                                {customers.map((customer) => (
-                                    <option
-                                        key={customer.id}
-                                        value={customer.id}
-                                    >
-                                        {customer.brand_name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field
-                            label="Name"
-                            error={form.formState.errors.name?.message}
+                        <CaptureBlock
+                            tone="blue"
+                            title="Client"
+                            columns={false}
                         >
-                            <Input {...form.register('name')} />
-                        </Field>
-                        <Field label="Summary">
-                            <Input {...form.register('summary')} />
-                        </Field>
-                        <fieldset className="grid gap-2">
-                            <legend className="text-sm font-medium">
+                            <Field label="Customer">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('customer_id')}
+                                >
+                                    {customers.map((customer) => (
+                                        <option
+                                            key={customer.id}
+                                            value={customer.id}
+                                        >
+                                            {customer.brand_name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field
+                                label="Name"
+                                error={form.formState.errors.name?.message}
+                            >
+                                <Input {...form.register('name')} />
+                            </Field>
+                            <Field label="Summary">
+                                <Input {...form.register('summary')} />
+                            </Field>
+                        </CaptureBlock>
+                        <fieldset className="grid gap-2 rounded-lg border border-l-4 border-[#e4e0d6] border-l-[#00c875] bg-white p-3">
+                            <legend className="px-1 text-[11px] font-semibold tracking-[0.12em] text-[#676879] uppercase">
                                 Work on this project
                             </legend>
                             <div className="grid gap-2 sm:grid-cols-2">

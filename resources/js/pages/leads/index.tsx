@@ -14,6 +14,7 @@ import {
 } from '@/components/meridian/board-ui';
 import { DataTable } from '@/components/meridian/data-table';
 import {
+    CaptureBlock,
     Field,
     Metric,
     Page,
@@ -852,7 +853,7 @@ export default function LeadsIndex({
                             );
                         })}
                     >
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <CaptureBlock tone="blue" title="Who is enquiring">
                             <Field
                                 label="Company"
                                 error={form.formState.errors.company?.message}
@@ -940,8 +941,8 @@ export default function LeadsIndex({
                                     {...form.register('next_follow_up')}
                                 />
                             </Field>
-                        </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        </CaptureBlock>
+                        <CaptureBlock tone="orange" title="What they need">
                             <Field label="Needs">
                                 <Input
                                     placeholder="Testing, certification, inspection"
@@ -960,7 +961,7 @@ export default function LeadsIndex({
                             <Field label="Product">
                                 <Input {...form.register('product_interest')} />
                             </Field>
-                        </div>
+                        </CaptureBlock>
                         <Button
                             type="submit"
                             disabled={form.formState.isSubmitting}

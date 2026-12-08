@@ -58,7 +58,7 @@ export default function PublicQuotation({
         <>
             <Head title={quotation.number} />
             <style>{`@media print { .no-print { display: none !important; } body { background: white; } }`}</style>
-            <main className="min-h-screen bg-[#eef7fb] px-4 py-8 text-[#0d2538]">
+            <main className="min-h-screen bg-[#f4f2ec] px-4 py-8 text-[#1b2430]">
                 <div className="mx-auto max-w-3xl">
                     <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
                         <img
@@ -130,7 +130,7 @@ export default function PublicQuotation({
                                         revision.
                                     </span>
                                     <textarea
-                                        className="min-h-20 w-full rounded-md border px-3 py-2 text-sm font-normal focus-visible:ring-2 focus-visible:ring-[#225175]/30 focus-visible:outline-none"
+                                        className="min-h-20 w-full rounded-md border border-[#e4e0d6] bg-white px-3 py-2 text-sm font-normal focus-visible:ring-2 focus-visible:ring-[#0c2340]/15 focus-visible:outline-none"
                                         value={note}
                                         placeholder="What should change?"
                                         onChange={(event) =>
