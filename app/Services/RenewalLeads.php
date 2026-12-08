@@ -56,7 +56,7 @@ class RenewalLeads
                 'source' => 'renewal',
                 'stage' => 'new',
                 'estimated_value' => 0,
-                'owner_id' => $project->owner_id,
+                'owner_id' => $project->renewal_owner_id ?? $project->customer->owner_id ?? $project->owner_id,
                 'customer_id' => $project->customer_id,
                 'next_follow_up' => today()->toDateString(),
                 'city' => $project->customer->city,

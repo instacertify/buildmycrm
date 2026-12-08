@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $renewal_on
  * @property Carbon|null $renewal_until
  * @property Carbon|null $renewal_opened_for
+ * @property int|null $renewal_owner_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -34,7 +35,7 @@ class Project extends Model
     protected $fillable = [
         'customer_id', 'code', 'name', 'summary', 'status', 'priority', 'health',
         'owner_id', 'work_category_id', 'start_date', 'target_date', 'delivered_on', 'requires_renewal',
-        'renewal_months', 'renewal_on', 'renewal_until', 'renewal_opened_for',
+        'renewal_months', 'renewal_on', 'renewal_until', 'renewal_opened_for', 'renewal_owner_id',
     ];
 
     /**
@@ -68,6 +69,14 @@ class Project extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function renewalOwner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'renewal_owner_id');
     }
 
     /**
