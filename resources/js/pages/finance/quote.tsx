@@ -360,6 +360,60 @@ export default function QuotePage({
         });
     }, [templates, formatKind, formatQuery]);
 
+    const formatOffer = useMemo(() => {
+        const typed = formatQuery.trim();
+
+        if (typed === '') {
+            return '';
+        }
+
+        const taken = templates.some(
+            (item) => item.name.toLowerCase() === typed.toLowerCase(),
+        );
+
+        return taken ? '' : typed.slice(0, 180);
+    }, [formatQuery, templates]);
+
+    function addFormat() {
+        if (formatOffer === '') {
+            return;
+        }
+
+        const kind = formatKind === 'all' ? 'other' : formatKind;
+
+        router.post(
+            '/library',
+            { name: formatOffer, kind, for_quote: true },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: (visit) => {
+                    const catalog = visit.props.templates;
+
+                    if (!Array.isArray(catalog)) {
+                        return;
+                    }
+
+                    const chosen = catalog.find(
+                        (item): item is LibraryTemplate =>
+                            typeof item === 'object' &&
+                            item !== null &&
+                            'name' in item &&
+                            typeof item.name === 'string' &&
+                            item.name.toLowerCase() ===
+                                formatOffer.toLowerCase(),
+                    );
+
+                    if (chosen) {
+                        applyFormat(chosen);
+                    }
+
+                    setFormatQuery('');
+                },
+            },
+        );
+    }
+
     function applyFormat(chosen: LibraryTemplate) {
         form.setValue('quotation_template_id', String(chosen.id));
         form.setValue('subject', chosen.subject);
@@ -688,7 +742,7 @@ export default function QuotePage({
                     </div>
                 ) : null}
 
-                {!locked && can.write && templates.length > 0 ? (
+                {!locked && can.write ? (
                     <Panel className="space-y-3 border-l-4 border-l-[#ef6a24] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-2">
@@ -761,6 +815,20 @@ export default function QuotePage({
                                 ))}
                             </select>
                         </div>
+                        {formatOffer ? (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-[#ef6a24] bg-white px-3 py-2">
+                                <p className="text-sm">
+                                    “{formatOffer}” is not in the library.
+                                </p>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={addFormat}
+                                >
+                                    Add it to the library
+                                </Button>
+                            </div>
+                        ) : null}
                     </Panel>
                 ) : null}
 
