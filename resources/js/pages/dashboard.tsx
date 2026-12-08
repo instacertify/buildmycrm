@@ -27,6 +27,16 @@ type Attention = {
     href: string;
     tone: string;
 };
+type Rate = {
+    key: string;
+    label: string;
+    part: number;
+    whole: number;
+    percent: number | null;
+    detail: string;
+    href: string;
+    money: boolean;
+};
 type Month = { month: string; invoiced: number; collected: number };
 type Pipeline = { stage: string; total: number; value: number };
 type LabLoad = {
@@ -68,6 +78,7 @@ type BenchPerson = {
 
 export default function Dashboard({
     metrics,
+    rates,
     months,
     pipeline,
     attention,
@@ -89,6 +100,7 @@ export default function Dashboard({
         open_documents: number;
         website_leads: number;
     };
+    rates: Rate[];
     months: Month[];
     pipeline: Pipeline[];
     attention: Attention[];
@@ -105,7 +117,7 @@ export default function Dashboard({
     const canTesting = useCan('testing');
     const canCerts = useCan('certifications');
     const maxLab = Math.max(...labs.map((lab) => lab.open_tests_count), 1);
-    const maxStageVal = Math.max(...pipeline.map((p) => p.value), 1);
+    const leadTotal = pipeline.reduce((sum, row) => sum + row.total, 0);
 
     return (
         <>
@@ -264,6 +276,51 @@ export default function Dashboard({
                         />
                     </Link>
                 </div>
+
+                <Panel className="p-4">
+                    <div>
+                        <p className="text-sm font-semibold">Conversion</p>
+                        <p className="text-xs text-muted-foreground">
+                            Each figure is the share of the records it comes
+                            from. A dash means there is nothing to measure yet.
+                        </p>
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        {rates.map((rate) => (
+                            <Link
+                                key={rate.key}
+                                href={rate.href}
+                                className="block rounded-xl border bg-[#f7fbfd] p-3 focus-visible:ring-2 focus-visible:ring-[#225175]/40 focus-visible:outline-none"
+                            >
+                                <div className="flex items-baseline justify-between gap-3">
+                                    <p className="min-w-0 text-sm font-medium">
+                                        {rate.label}
+                                    </p>
+                                    <p className="font-mono text-2xl font-semibold tabular-nums">
+                                        {rate.percent === null
+                                            ? '—'
+                                            : `${rate.percent}%`}
+                                    </p>
+                                </div>
+                                <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
+                                    <div
+                                        className="h-full rounded-full bg-[#225175]"
+                                        style={{
+                                            width: `${rate.percent ?? 0}%`,
+                                        }}
+                                    />
+                                </div>
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    {rate.whole === 0
+                                        ? 'Nothing recorded yet'
+                                        : rate.money
+                                          ? `${inr(rate.part)} of ${inr(rate.whole)} ${rate.detail}`
+                                          : `${rate.part} of ${rate.whole} ${rate.detail}`}
+                                </p>
+                            </Link>
+                        ))}
+                    </div>
+                </Panel>
 
                 <Panel className="p-4">
                     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -472,9 +529,13 @@ export default function Dashboard({
                                     (item) => item.stage === stage,
                                 );
                                 const color = statusColor(stage);
-                                const pct = Math.round(
-                                    ((row?.value ?? 0) / maxStageVal) * 100,
-                                );
+                                const pct =
+                                    leadTotal > 0
+                                        ? Math.round(
+                                              ((row?.total ?? 0) / leadTotal) *
+                                                  100,
+                                          )
+                                        : 0;
                                 return (
                                     <Link
                                         key={stage}
@@ -488,7 +549,7 @@ export default function Dashboard({
                                                 label={`${labelOf(catalog.lead_stages, stage)} (${row?.total ?? 0})`}
                                             />
                                             <span className="font-mono text-xs font-semibold tabular-nums">
-                                                {inr(row?.value ?? 0)}
+                                                {pct}% · {inr(row?.value ?? 0)}
                                             </span>
                                         </div>
                                         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
