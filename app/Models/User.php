@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Laravel\Fortify\Contracts\PasskeyUser;
+use Laravel\Fortify\PasskeyAuthenticatable;
+use Laravel\Fortify\TwoFactorAuthenticatable;
+
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $email
+ * @property string $role
+ * @property string|null $title
+ * @property string|null $phone
+ * @property int $capacity_hours
+ * @property string $accent
+ * @property Carbon|null $email_verified_at
+ * @property string $password
+ * @property string|null $two_factor_secret
+ * @property string|null $two_factor_recovery_codes
+ * @property Carbon|null $two_factor_confirmed_at
+ * @property string|null $remember_token
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable(['name', 'email', 'password', 'role', 'title', 'phone', 'capacity_hours', 'accent'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
+{
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            /* @chisel-2fa */
+            'two_factor_confirmed_at' => 'datetime',
+            /* @end-chisel-2fa */
+            'capacity_hours' => 'integer',
+        ];
+    }
+
+    public function canModule(string $module, bool $write = false): bool
+    {
+        $grants = self::grants()[$this->role] ?? self::grants()['consultant'];
+
+        if (($grants['*'] ?? null) === 'write') {
+            return true;
+        }
+
+        $level = $grants[$module] ?? null;
+
+        if ($level === 'write') {
+            return true;
+        }
+
+        return $level === 'read' && ! $write;
+    }
+
+    /**
+     * @return array<string, array{view: bool, write: bool}>
+     */
+    public function abilityList(): array
+    {
+        $modules = ['dashboard', 'leads', 'customers', 'projects', 'testing', 'labs', 'certifications', 'team', 'finance', 'knowledge'];
+        $list = [];
+
+        foreach ($modules as $module) {
+            $list[$module] = [
+                'view' => $this->canModule($module),
+                'write' => $this->canModule($module, true),
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
+     * @return HasMany<Lead, $this>
+     */
+    public function leads(): HasMany
+    {
+        return $this->hasMany(Lead::class, 'owner_id');
+    }
+
+    /**
+     * @return HasMany<TestOrder, $this>
+     */
+    public function testOrders(): HasMany
+    {
+        return $this->hasMany(TestOrder::class, 'owner_id');
+    }
+
+    /**
+     * @return HasMany<ProjectTask, $this>
+     */
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(ProjectTask::class, 'assignee_id');
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    private static function grants(): array
+    {
+        return [
+            'director' => ['*' => 'write'],
+            'manager' => ['*' => 'write'],
+            'consultant' => [
+                'dashboard' => 'write',
+                'leads' => 'write',
+                'customers' => 'write',
+                'projects' => 'write',
+                'testing' => 'write',
+                'certifications' => 'write',
+                'knowledge' => 'write',
+                'labs' => 'read',
+                'finance' => 'read',
+                'team' => 'read',
+            ],
+            'finance' => [
+                'dashboard' => 'read',
+                'customers' => 'read',
+                'finance' => 'write',
+                'knowledge' => 'read',
+                'team' => 'read',
+            ],
+            'lab_coordinator' => [
+                'dashboard' => 'read',
+                'customers' => 'read',
+                'testing' => 'write',
+                'labs' => 'write',
+                'projects' => 'read',
+                'certifications' => 'read',
+                'knowledge' => 'read',
+                'team' => 'read',
+            ],
+        ];
+    }
+}
