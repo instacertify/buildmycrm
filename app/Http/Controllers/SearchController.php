@@ -8,6 +8,7 @@ use App\Models\Lead;
 use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\QuotationTemplate;
+use App\Models\Sample;
 use App\Models\TestOrder;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -137,6 +138,22 @@ class SearchController extends Controller
                     'href' => route('certifications.show', $cert, false),
                 ];
             }
+        }
+
+        foreach (
+            $this->matchColumns(Sample::query()->with('customer:id,brand_name'), ['code', 'trf_number'], $like)
+                ->latest()
+                ->limit(4)
+                ->get(['id', 'code', 'trf_number', 'description', 'status', 'customer_id']) as $sample
+        ) {
+            $results[] = [
+                'kind' => 'Sample',
+                'id' => $sample->id,
+                'title' => $sample->code,
+                'subtitle' => trim(implode(' · ', array_filter([$sample->trf_number, $sample->customer?->brand_name, $sample->description]))),
+                'status' => $sample->status,
+                'href' => route('samples.scan.show', ['code' => $sample->code], false),
+            ];
         }
 
         if ($user->canModule('testing')) {
