@@ -64,8 +64,8 @@ class QuotationShareController extends Controller
     {
         $quotation = $this->quotation($token);
         $data = $request->validate([
-            'decision' => ['required', 'in:accepted,declined'],
-            'note' => ['nullable', 'string', 'max:500'],
+            'decision' => ['required', 'in:accepted,declined,revision'],
+            'note' => ['nullable', 'string', 'max:1000', 'required_if:decision,revision'],
         ]);
 
         if (! in_array($quotation->status, ['sent', 'draft'], true)) {
@@ -78,8 +78,13 @@ class QuotationShareController extends Controller
             'decision_note' => $data['note'] ?? null,
         ])->save();
 
-        $word = $quotation->status === 'accepted' ? 'accepted' : 'disapproved';
-        ActivityLogger::log((int) $quotation->customer_id, 'finance', 'Customer '.$word.' quotation '.$quotation->number.'.', $quotation);
+        $word = match ($quotation->status) {
+            'accepted' => 'accepted',
+            'revision' => 'asked to revise',
+            default => 'disapproved',
+        };
+        $detail = is_string($data['note'] ?? null) && $data['note'] !== '' ? ' '.$data['note'] : '';
+        ActivityLogger::log((int) $quotation->customer_id, 'finance', 'Customer '.$word.' quotation '.$quotation->number.'.'.$detail, $quotation);
 
         return back();
     }

@@ -7,6 +7,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -24,6 +25,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $phone
  * @property int $capacity_hours
  * @property string $accent
+ * @property int|null $manager_id
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -33,7 +35,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password', 'role', 'title', 'phone', 'capacity_hours', 'accent'])]
+#[Fillable(['name', 'email', 'password', 'role', 'title', 'phone', 'capacity_hours', 'accent', 'manager_id'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
@@ -77,7 +79,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
      */
     public function abilityList(): array
     {
-        $modules = ['dashboard', 'leads', 'customers', 'projects', 'testing', 'labs', 'certifications', 'team', 'finance', 'knowledge'];
+        $modules = ['dashboard', 'leads', 'customers', 'projects', 'testing', 'labs', 'certifications', 'team', 'finance', 'knowledge', 'seo', 'operations'];
         $list = [];
 
         foreach ($modules as $module) {
@@ -112,6 +114,22 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function tasks(): HasMany
     {
         return $this->hasMany(ProjectTask::class, 'assignee_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'manager_id');
+    }
+
+    /**
+     * @return HasMany<User, $this>
+     */
+    public function reports(): HasMany
+    {
+        return $this->hasMany(self::class, 'manager_id');
     }
 
     /**
@@ -150,6 +168,38 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 'certifications' => 'read',
                 'knowledge' => 'read',
                 'team' => 'read',
+            ],
+            'operations_manager' => [
+                'dashboard' => 'write',
+                'leads' => 'write',
+                'customers' => 'write',
+                'projects' => 'write',
+                'testing' => 'write',
+                'certifications' => 'write',
+                'finance' => 'read',
+                'knowledge' => 'read',
+                'team' => 'read',
+                'operations' => 'write',
+            ],
+            'operations_executive' => [
+                'dashboard' => 'read',
+                'customers' => 'read',
+                'projects' => 'write',
+                'testing' => 'write',
+                'certifications' => 'read',
+                'knowledge' => 'read',
+                'operations' => 'write',
+            ],
+            'seo' => [
+                'dashboard' => 'read',
+                'seo' => 'write',
+                'knowledge' => 'read',
+            ],
+            'hr' => [
+                'dashboard' => 'read',
+                'team' => 'read',
+                'seo' => 'read',
+                'knowledge' => 'read',
             ],
         ];
     }

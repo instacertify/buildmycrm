@@ -123,6 +123,11 @@ export default function QuotationsIndex({ quotations }: { quotations: Row[] }) {
                         {quote.owner ? ` · ${quote.owner}` : ''}
                         {quote.timeline ? ` · ${quote.timeline}` : ''}
                     </p>
+                    {quote.status === 'revision' && quote.decision_note ? (
+                        <p className="mt-1 text-xs text-[#8a6a00]">
+                            Revision: {quote.decision_note}
+                        </p>
+                    ) : null}
                     {quote.share_url ? (
                         <div className="mt-1 flex items-center gap-2">
                             <span className="truncate text-[11px] text-[#225175]">
@@ -243,7 +248,7 @@ export default function QuotationsIndex({ quotations }: { quotations: Row[] }) {
             <Page
                 eyebrow="Company"
                 title="Quotations"
-                description="Color-coded quotation board. Shared quotations stay editable until the customer accepts or disapproves."
+                description="Share a link with the customer. They can accept the quotation or ask for a revision. It stays editable until they accept."
                 actions={
                     <>
                         <div className="flex rounded-lg border bg-card p-0.5">

@@ -276,6 +276,13 @@ const palette: Record<string, StatusColor> = {
         softText: 'text-[#b52239]',
         hex: '#e2445c',
     },
+    revision: {
+        bg: 'bg-[#ffcb00]',
+        text: 'text-[#0d2538]',
+        softBg: 'bg-[#fff8d6]',
+        softText: 'text-[#8a6a00]',
+        hex: '#ffcb00',
+    },
     expired: {
         bg: 'bg-[#9aa1b2]',
         text: 'text-white',

@@ -19,6 +19,7 @@ use App\Models\QuotationTemplate;
 use App\Models\Reminder;
 use App\Models\Sample;
 use App\Models\SampleMovement;
+use App\Models\SeoEntry;
 use App\Models\Standard;
 use App\Models\TestOrder;
 use App\Models\User;
@@ -954,6 +955,66 @@ class MeridianOperationsTest extends TestCase
         $this->get(route('quotations.public', 'not-a-real-token'))->assertNotFound();
     }
 
+    public function test_a_customer_can_accept_or_ask_to_revise_a_shared_quotation(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-441',
+            'legal_name' => 'Revise Appliances Private Limited',
+            'brand_name' => 'Revise',
+            'status' => 'active',
+            'state' => 'Uttar Pradesh',
+            'gstin' => '09ABCDE1234F1Z5',
+        ]);
+        $payload = [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-08',
+            'valid_until' => '2027-01-08',
+            'subject' => 'First offer',
+            'items' => [[
+                'description' => 'Coordination',
+                'qty' => 1,
+                'unit_price' => 4000,
+            ]],
+        ];
+
+        $this->actingAs($finance)->post(route('quotations.store'), $payload)->assertRedirect();
+        $quotation = Quotation::query()->where('subject', 'First offer')->firstOrFail();
+        $this->actingAs($finance)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'revision',
+        ])->assertSessionHasErrors('note');
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'revision',
+            'note' => 'Please reduce the consultancy fee',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('revision', $quotation->status);
+        $this->assertSame('Please reduce the consultancy fee', $quotation->decision_note);
+
+        $this->actingAs($finance)->put(route('quotations.update', $quotation), [
+            ...$payload,
+            'status' => 'revision',
+            'subject' => 'Revised offer',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('Revised offer', $quotation->subject);
+
+        $this->actingAs($finance)->post(route('quotations.share', $quotation))->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('sent', $quotation->status);
+
+        $this->post(route('quotations.decide', $quotation->share_token), [
+            'decision' => 'accepted',
+        ])->assertRedirect();
+        $quotation->refresh();
+        $this->assertSame('accepted', $quotation->status);
+    }
+
     public function test_global_search_respects_module_permissions_and_finds_records(): void
     {
         $director = User::factory()->create(['role' => 'director']);
@@ -1328,5 +1389,86 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame($journals, JournalLine::query()->count());
 
         $this->get(route('invoices.pdf', $proforma))->assertOk();
+    }
+
+    public function test_customer_quotation_hides_the_preparer_and_roles_stay_in_step(): void
+    {
+        $director = User::factory()->create(['role' => 'director', 'name' => 'Nikhil Tiwari']);
+        $manager = User::factory()->create(['role' => 'operations_manager', 'name' => 'Ops Manager']);
+        $executive = User::factory()->create([
+            'role' => 'operations_executive',
+            'name' => 'Ops Executive',
+            'manager_id' => $manager->id,
+        ]);
+        $seo = User::factory()->create(['role' => 'seo', 'name' => 'Seo Writer']);
+        $hr = User::factory()->create(['role' => 'hr', 'name' => 'People Lead']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-440',
+            'legal_name' => 'Quiet Quote Private Limited',
+            'brand_name' => 'Quiet Quote',
+            'status' => 'active',
+            'state' => 'Uttar Pradesh',
+            'gstin' => '09ABCDE1234F1Z5',
+        ]);
+
+        $this->actingAs($director)->post(route('quotations.store'), [
+            'customer_id' => $customer->id,
+            'status' => 'draft',
+            'issue_date' => '2026-12-08',
+            'valid_until' => '2027-01-08',
+            'subject' => 'Adapter quotation',
+            'items' => [[
+                'description' => 'Coordination',
+                'qty' => 1,
+                'unit_price' => 5000,
+            ]],
+        ])->assertRedirect();
+
+        $quotation = Quotation::query()->where('customer_id', $customer->id)->firstOrFail();
+        $quotation->update(['owner_id' => $director->id]);
+        $pdf = $this->actingAs($director)->get(route('quotations.pdf', $quotation));
+        $pdf->assertOk();
+        $this->assertStringNotContainsString('Prepared by', (string) $pdf->getContent());
+
+        $this->actingAs($seo)->post(route('seo.store'), [
+            'kind' => 'post',
+            'title' => 'BIS CRS landing page',
+            'channel' => 'Blog',
+            'status' => 'done',
+            'worked_on' => now()->toDateString(),
+        ])->assertRedirect();
+
+        $this->actingAs($hr)->get(route('seo.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('seo/index')
+                ->where('entries.0.title', 'BIS CRS landing page'));
+
+        $this->actingAs($seo)->get(route('operations.index'))->assertForbidden();
+        $this->actingAs($executive)->get(route('leads.index'))->assertForbidden();
+
+        Lead::query()->create([
+            'company' => 'Mapped Sale',
+            'contact_name' => 'Asha',
+            'source' => 'website',
+            'stage' => 'new',
+            'owner_id' => $executive->id,
+        ]);
+
+        $this->actingAs($manager)->get(route('operations.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('operations/index')
+                ->where('scope', 'team')
+                ->where('leads.0.company', 'Mapped Sale'));
+
+        $this->actingAs($director)->patch(route('team.update', $executive), [
+            'role' => 'operations_executive',
+            'manager_id' => $manager->id,
+            'title' => 'Desk executive',
+        ])->assertRedirect();
+
+        $this->assertSame('Desk executive', $executive->fresh()?->title);
+        $this->assertSame(1, SeoEntry::query()->count());
     }
 }

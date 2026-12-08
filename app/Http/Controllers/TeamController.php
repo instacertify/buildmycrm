@@ -8,6 +8,9 @@ use App\Models\Lead;
 use App\Models\ProjectTask;
 use App\Models\TestOrder;
 use App\Models\User;
+use App\Support\Catalog;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,7 +39,7 @@ class TeamController extends Controller
 
         $leads = Lead::query()->whereNotIn('stage', ['won', 'lost'])->get();
 
-        $people = User::query()->orderBy('name')->get()->map(function (User $user) use ($tasks, $tests, $certs, $leads): array {
+        $people = User::query()->with('manager:id,name')->orderBy('name')->get()->map(function (User $user) use ($tasks, $tests, $certs, $leads): array {
             $ownTasks = $tasks->where('assignee_id', $user->id)->values();
             $ownTests = $tests->where('owner_id', $user->id)->values();
             $ownCerts = $certs->where('owner_id', $user->id)->values();
@@ -49,6 +52,9 @@ class TeamController extends Controller
                 'email' => $user->email,
                 'role' => $user->role,
                 'title' => $user->title,
+                'manager_id' => $user->manager_id,
+                'manager_name' => $user->manager?->name,
+                'abilities' => $user->abilityList(),
                 'accent' => $user->accent,
                 'capacity_hours' => $user->capacity_hours,
                 'load_hours' => $hours,
@@ -85,5 +91,26 @@ class TeamController extends Controller
         return Inertia::render('team/index', [
             'people' => $people,
         ]);
+    }
+
+    public function update(Request $request, User $member): RedirectResponse
+    {
+        $actor = $this->authorizeModule('team', true);
+        abort_unless($actor->role === 'director', 403);
+
+        $data = $request->validate([
+            'role' => ['required', Catalog::in('roles')],
+            'title' => ['nullable', 'string', 'max:120'],
+            'manager_id' => ['nullable', 'exists:users,id'],
+        ]);
+
+        if (($data['manager_id'] ?? null) === $member->id) {
+            $data['manager_id'] = null;
+        }
+
+        $member->update($data);
+        $this->toast($member->name.' now works as '.Catalog::map('roles')[$member->role].'.');
+
+        return back();
     }
 }

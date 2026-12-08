@@ -15,8 +15,10 @@ import {
     Microscope,
     Package,
     Target,
+    PenLine,
     Users,
     Wallet,
+    Workflow,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavUser } from '@/components/nav-user';
@@ -100,6 +102,18 @@ const groups: { label: string; items: Item[] }[] = [
         label: 'Company',
         items: [
             { title: 'Team', href: '/team', icon: Users, module: 'team' },
+            {
+                title: 'Operations',
+                href: '/operations',
+                icon: Workflow,
+                module: 'operations',
+            },
+            {
+                title: 'SEO',
+                href: '/seo',
+                icon: PenLine,
+                module: 'seo',
+            },
             {
                 title: 'Calendar',
                 href: '/calendar',

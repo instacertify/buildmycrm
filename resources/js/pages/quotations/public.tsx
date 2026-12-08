@@ -48,7 +48,7 @@ export default function PublicQuotation({
     const [note, setNote] = useState('');
     const open = quotation.status === 'sent' || quotation.status === 'draft';
 
-    function decide(decision: 'accepted' | 'declined') {
+    function decide(decision: 'accepted' | 'revision') {
         router.post(`/q/${token}`, { decision, note });
     }
 
@@ -85,7 +85,7 @@ export default function PublicQuotation({
                         notes={quotation.notes ?? ''}
                         terms={quotation.terms ?? ''}
                         customer={quotation.customer}
-                        preparedBy={quotation.prepared_by ?? undefined}
+                        forCustomer
                         lines={quotation.lines}
                     />
                     <section className="no-print mt-4 rounded-xl border bg-white p-5 shadow-sm">
@@ -102,16 +102,27 @@ export default function PublicQuotation({
                                     : ''}
                             </p>
                         ) : null}
+                        {quotation.status === 'revision' ? (
+                            <p className="rounded-md bg-[#fff8d6] px-3 py-2 text-sm font-semibold text-[#8a6a00]">
+                                You asked for a revision.
+                                {quotation.decision_note
+                                    ? ` ${quotation.decision_note}`
+                                    : ''}{' '}
+                                The desk will update this quotation and the same
+                                link will show the new version.
+                            </p>
+                        ) : null}
                         {open ? (
                             <div className="space-y-3">
                                 <p className="text-sm font-medium">
-                                    Accept this quotation, or disapprove it. You
-                                    can add a short note.
+                                    Accept this quotation, or ask for a
+                                    revision. A revision needs a short note so
+                                    the desk knows what to change.
                                 </p>
                                 <textarea
                                     className="min-h-20 w-full rounded-md border px-3 py-2 text-sm"
                                     value={note}
-                                    placeholder="Optional note"
+                                    placeholder="What should change?"
                                     onChange={(event) =>
                                         setNote(event.target.value)
                                     }
@@ -127,10 +138,11 @@ export default function PublicQuotation({
                                     <Button
                                         type="button"
                                         variant="outline"
-                                        className="border-[#e2445c]/50 text-[#b52239] hover:bg-[#fdecef]"
-                                        onClick={() => decide('declined')}
+                                        className="border-[#ffcb00] text-[#8a6a00] hover:bg-[#fff8d6]"
+                                        disabled={note.trim() === ''}
+                                        onClick={() => decide('revision')}
                                     >
-                                        Disapprove
+                                        Ask to revise
                                     </Button>
                                 </div>
                             </div>
