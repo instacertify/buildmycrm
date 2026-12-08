@@ -314,7 +314,6 @@ export default function ProjectShow({
                                         value={task.status}
                                         options={catalog.task_statuses}
                                         disabled={!can.write}
-                                        className="h-7 min-w-[92px]"
                                         onChange={(status) =>
                                             router.patch(
                                                 `/tasks/${task.id}`,
@@ -343,7 +342,6 @@ export default function ProjectShow({
                                         value={task.priority}
                                         options={catalog.priorities}
                                         disabled={!can.write}
-                                        className="h-7 min-w-[92px]"
                                         onChange={(priority) =>
                                             router.patch(
                                                 `/tasks/${task.id}`,

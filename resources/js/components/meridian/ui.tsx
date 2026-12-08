@@ -47,7 +47,7 @@ export function Page({
     children: ReactNode;
 }) {
     return (
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 2xl:max-w-[1760px]">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 sm:gap-8 sm:px-8 sm:py-8 lg:px-10 2xl:max-w-[1760px]">
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div className="max-w-3xl min-w-0">
                     <p className="text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase">
@@ -83,15 +83,15 @@ export function Panel({
     children: ReactNode;
 }) {
     return (
-        <section
+        <div
             style={style}
             className={cn(
-                'rounded-xl border border-[#e4e0d6] bg-white shadow-[0_1px_2px_rgba(12,35,64,0.04)]',
+                'rounded-xl border border-[#e6e8ec] bg-white shadow-[0_1px_2px_rgba(12,35,64,0.04)]',
                 className,
             )}
         >
             {children}
-        </section>
+        </div>
     );
 }
 
@@ -130,25 +130,27 @@ export function Metric({
 }) {
     return (
         <Panel
-            className="p-4 transition focus-within:ring-2 focus-within:ring-[#225175]/30 hover:border-[#225175]/35"
-            style={accent ? { borderTop: `4px solid ${accent}` } : undefined}
+            className="flex h-full min-h-36 flex-col p-5 transition focus-within:ring-2 focus-within:ring-[#0c2340]/20 hover:border-[#0c2340]/25"
+            style={accent ? { borderTop: `3px solid ${accent}` } : undefined}
         >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-start justify-between gap-3">
                 <p className="text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
                     {label}
                 </p>
                 {accent ? (
                     <span
-                        className="size-2.5 rounded-full"
+                        className="mt-0.5 size-2 shrink-0 rounded-full"
                         style={{ background: accent }}
                     />
                 ) : null}
             </div>
-            <p className="mt-2 text-2xl leading-tight font-semibold break-words tabular-nums">
+            <p className="mt-4 text-2xl leading-tight font-semibold break-words tabular-nums">
                 {value}
             </p>
             {hint ? (
-                <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+                <p className="mt-auto pt-3 text-sm leading-5 text-muted-foreground">
+                    {hint}
+                </p>
             ) : null}
         </Panel>
     );
@@ -177,7 +179,7 @@ export function CaptureBlock({
     return (
         <section
             className={cn(
-                'rounded-lg border border-l-4 border-[#e4e0d6] bg-white p-3',
+                'rounded-xl border border-l-4 border-[#e6e8ec] bg-white p-4',
                 captureTones[tone],
             )}
         >
@@ -185,7 +187,7 @@ export function CaptureBlock({
                 {title}
             </p>
             <div
-                className={columns ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}
+                className={columns ? 'grid gap-4 sm:grid-cols-2' : 'grid gap-4'}
             >
                 {children}
             </div>
@@ -220,7 +222,7 @@ export function Segmented<T extends string>({
                         'min-h-8 rounded-md px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-[#225175]/40 focus-visible:outline-none',
                         value === key
                             ? 'bg-[#225175] text-white'
-                            : 'text-[#225175] hover:bg-[#eef7fb]',
+                            : 'text-[#0c2340] hover:bg-[#f4f6f8]',
                     )}
                 >
                     {text}
@@ -248,13 +250,20 @@ export function ColorTile({
     return (
         <Link
             href={href}
-            className={`block rounded-xl px-3 py-3 shadow-xs ${color.bg} ${color.text}`}
+            className="flex h-full min-h-28 flex-col rounded-xl border border-[#e6e8ec] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(12,35,64,0.04)] focus-visible:ring-2 focus-visible:ring-[#0c2340]/20 focus-visible:outline-none"
+            style={{ borderLeftWidth: 4, borderLeftColor: color.hex }}
         >
-            <p className="font-mono text-[11px] font-semibold opacity-80">
+            <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                 {kicker}
             </p>
-            <p className="mt-1 text-sm font-semibold">{title}</p>
-            {meta ? <p className="mt-1 text-xs opacity-80">{meta}</p> : null}
+            <p className="mt-2 text-sm font-semibold text-foreground">
+                {title}
+            </p>
+            {meta ? (
+                <p className="mt-auto pt-3 text-xs leading-5 text-muted-foreground">
+                    {meta}
+                </p>
+            ) : null}
         </Link>
     );
 }

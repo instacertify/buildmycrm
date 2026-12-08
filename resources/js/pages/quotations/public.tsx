@@ -58,7 +58,7 @@ export default function PublicQuotation({
         <>
             <Head title={quotation.number} />
             <style>{`@media print { .no-print { display: none !important; } body { background: white; } }`}</style>
-            <main className="min-h-screen bg-[#f4f2ec] px-4 py-8 text-[#1b2430]">
+            <main className="min-h-screen bg-white px-4 py-8 text-[#1b2430]">
                 <div className="mx-auto max-w-3xl">
                     <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
                         <img

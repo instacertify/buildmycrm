@@ -139,7 +139,7 @@ export default function SamplesIndex({
                             }))}
                     />
                 ) : mode === 'board' ? (
-                    <div className="flex gap-3 overflow-x-auto pb-2">
+                    <div className="flex gap-4 overflow-x-auto pb-3">
                         {Object.entries(catalog.sample_statuses ?? {}).map(
                             ([status, label]) => {
                                 const rows = visible.filter(
@@ -150,10 +150,10 @@ export default function SamplesIndex({
                                 return (
                                     <div
                                         key={status}
-                                        className="flex w-72 shrink-0 flex-col rounded-xl border bg-white/70"
+                                        className="flex w-96 shrink-0 flex-col rounded-xl border border-[#e6e8ec] bg-[#f7f8fa]"
                                     >
                                         <div
-                                            className={`flex items-center justify-between rounded-t-xl px-3 py-2.5 ${tone.bg} ${tone.text}`}
+                                            className={`flex items-center justify-between gap-3 rounded-t-xl px-4 py-3 ${tone.bg} ${tone.text}`}
                                         >
                                             <span className="text-xs font-bold tracking-wide uppercase">
                                                 {label}
@@ -162,11 +162,11 @@ export default function SamplesIndex({
                                                 {rows.length}
                                             </span>
                                         </div>
-                                        <div className="space-y-2 p-2.5">
+                                        <div className="space-y-3 p-3">
                                             {rows.map((sample) => (
                                                 <Panel
                                                     key={sample.id}
-                                                    className="p-3"
+                                                    className="p-4"
                                                     style={{
                                                         borderLeftWidth: '3px',
                                                         borderLeftColor:

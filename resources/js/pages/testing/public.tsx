@@ -42,7 +42,7 @@ export default function TestRequestPublic({
     return (
         <>
             <Head title={`Product details ${order.code}`} />
-            <main className="mx-auto min-h-screen max-w-xl bg-[#f4f2ec] px-4 py-10 text-[#1b2430]">
+            <main className="mx-auto min-h-screen max-w-xl bg-white px-4 py-10 text-[#1b2430]">
                 <p className="text-xs font-semibold tracking-[0.16em] text-[#676879] uppercase">
                     Instacertify · {order.code}
                 </p>

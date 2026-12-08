@@ -203,8 +203,8 @@ export default function Dashboard({
                     </>
                 }
             >
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    <Link href="/leads">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Link href="/leads" className="block h-full">
                         <Metric
                             label="Open pipeline"
                             value={inr(metrics.pipeline)}
@@ -212,7 +212,7 @@ export default function Dashboard({
                             accent="#579bfc"
                         />
                     </Link>
-                    <Link href="/testing">
+                    <Link href="/testing" className="block h-full">
                         <Metric
                             label="Tests in motion"
                             value={String(metrics.open_tests)}
@@ -220,7 +220,7 @@ export default function Dashboard({
                             accent="#a25ddc"
                         />
                     </Link>
-                    <Link href="/finance">
+                    <Link href="/finance" className="block h-full">
                         <Metric
                             label="To collect"
                             value={inr(metrics.outstanding)}
@@ -232,7 +232,7 @@ export default function Dashboard({
                             }
                         />
                     </Link>
-                    <Link href="/certifications">
+                    <Link href="/certifications" className="block h-full">
                         <Metric
                             label="Certificates closing in"
                             value={String(metrics.expiring_certs)}
@@ -240,10 +240,7 @@ export default function Dashboard({
                             accent="#fdab3d"
                         />
                     </Link>
-                </div>
-
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    <Link href="/library">
+                    <Link href="/library" className="block h-full">
                         <Metric
                             label="Quote formats"
                             value={String(metrics.formats)}
@@ -251,7 +248,7 @@ export default function Dashboard({
                             accent="#ef6a24"
                         />
                     </Link>
-                    <Link href="/samples">
+                    <Link href="/samples" className="block h-full">
                         <Metric
                             label="Open samples"
                             value={String(metrics.open_samples)}
@@ -259,7 +256,7 @@ export default function Dashboard({
                             accent="#0086c0"
                         />
                     </Link>
-                    <Link href="/documents">
+                    <Link href="/documents" className="block h-full">
                         <Metric
                             label="Document requests"
                             value={String(metrics.open_documents)}
@@ -267,7 +264,7 @@ export default function Dashboard({
                             accent="#00a0b0"
                         />
                     </Link>
-                    <Link href="/leads">
+                    <Link href="/leads" className="block h-full">
                         <Metric
                             label="Website leads"
                             value={String(metrics.website_leads)}
@@ -277,7 +274,7 @@ export default function Dashboard({
                     </Link>
                 </div>
 
-                <Panel className="p-4">
+                <Panel className="p-5">
                     <div>
                         <p className="text-sm font-semibold">Conversion</p>
                         <p className="text-xs text-muted-foreground">
@@ -285,24 +282,24 @@ export default function Dashboard({
                             from. A dash means there is nothing to measure yet.
                         </p>
                     </div>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         {rates.map((rate) => (
                             <Link
                                 key={rate.key}
                                 href={rate.href}
-                                className="block rounded-xl border bg-[#f7fbfd] p-3 focus-visible:ring-2 focus-visible:ring-[#225175]/40 focus-visible:outline-none"
+                                className="flex h-full min-h-32 flex-col rounded-xl border border-[#e6e8ec] bg-white p-4 focus-visible:ring-2 focus-visible:ring-[#0c2340]/20 focus-visible:outline-none"
                             >
-                                <div className="flex items-baseline justify-between gap-3">
-                                    <p className="min-w-0 text-sm font-medium">
+                                <div className="flex items-start justify-between gap-4">
+                                    <p className="min-w-0 text-sm leading-5 font-medium">
                                         {rate.label}
                                     </p>
-                                    <p className="font-mono text-2xl font-semibold tabular-nums">
+                                    <p className="shrink-0 text-2xl leading-none font-semibold tabular-nums">
                                         {rate.percent === null
                                             ? '—'
                                             : `${rate.percent}%`}
                                     </p>
                                 </div>
-                                <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
+                                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#f4f6f8]">
                                     <div
                                         className="h-full rounded-full bg-[#225175]"
                                         style={{
@@ -310,7 +307,7 @@ export default function Dashboard({
                                         }}
                                     />
                                 </div>
-                                <p className="mt-2 text-xs text-muted-foreground">
+                                <p className="mt-auto pt-3 text-sm leading-5 text-muted-foreground">
                                     {rate.whole === 0
                                         ? 'Nothing recorded yet'
                                         : rate.money
@@ -342,11 +339,11 @@ export default function Dashboard({
                             Nobody has an open test or task.
                         </p>
                     ) : (
-                        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                        <div className="mt-5 grid gap-4 lg:grid-cols-2">
                             {bench.map((person) => (
                                 <div
                                     key={person.id}
-                                    className="rounded-lg border border-[#d3e2ec] p-3"
+                                    className="rounded-xl border border-[#e6e8ec] bg-white p-4"
                                     style={{
                                         borderLeftWidth: '4px',
                                         borderLeftColor: person.accent,

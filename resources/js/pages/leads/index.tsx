@@ -681,7 +681,7 @@ export default function LeadsIndex({
                         )}
                     </div>
                 ) : (
-                    <div className="flex gap-3 overflow-x-auto pb-2">
+                    <div className="flex gap-4 overflow-x-auto pb-3">
                         {Object.entries(catalog.lead_stages).map(
                             ([stage, label]) => {
                                 const cards = filtered.filter(
@@ -697,7 +697,7 @@ export default function LeadsIndex({
                                 return (
                                     <div
                                         key={stage}
-                                        className="flex w-76 shrink-0 flex-col rounded-xl border bg-white/70"
+                                        className="flex w-96 shrink-0 flex-col rounded-xl border border-[#e6e8ec] bg-[#f7f8fa]"
                                         onDragOver={(event) =>
                                             event.preventDefault()
                                         }
@@ -716,7 +716,7 @@ export default function LeadsIndex({
                                         }}
                                     >
                                         <div
-                                            className={`flex items-center justify-between rounded-t-xl px-3 py-2.5 ${tone.bg} ${tone.text}`}
+                                            className={`flex items-center justify-between gap-3 rounded-t-xl px-4 py-3 ${tone.bg} ${tone.text}`}
                                         >
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs font-bold tracking-wide uppercase">
@@ -730,7 +730,7 @@ export default function LeadsIndex({
                                                 {inr(total)}
                                             </span>
                                         </div>
-                                        <div className="space-y-2.5 p-2.5">
+                                        <div className="space-y-3 p-3">
                                             {cards.map((lead) => (
                                                 <div
                                                     key={lead.id}
@@ -738,7 +738,7 @@ export default function LeadsIndex({
                                                     onDragStart={() =>
                                                         setDragId(lead.id)
                                                     }
-                                                    className="cursor-grab rounded-lg border bg-white p-3 shadow-xs transition hover:border-[#225175]/40 hover:shadow-sm"
+                                                    className="cursor-grab rounded-xl border border-[#e6e8ec] bg-white p-4 shadow-[0_1px_2px_rgba(12,35,64,0.04)] transition hover:border-[#0c2340]/25 hover:shadow-sm"
                                                     style={{
                                                         borderLeftWidth: '3px',
                                                         borderLeftColor:
