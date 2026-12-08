@@ -572,7 +572,7 @@ export default function QuotePage({
                                         )
                                     }
                                 >
-                                    Proforma invoice
+                                    Proforma in Zoho Books
                                 </Button>
                             ) : null}
                             {can.write ? (
@@ -586,7 +586,7 @@ export default function QuotePage({
                                         )
                                     }
                                 >
-                                    Raise invoice
+                                    Bill in Zoho Books
                                 </Button>
                             ) : null}
                         </>

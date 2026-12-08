@@ -3,18 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\AuthorizesModules;
-use App\Models\Account;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
-use App\Models\JournalLine;
 use App\Models\Lead;
 use App\Models\Payment;
 use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\QuotationTemplate;
 use App\Models\WorkCategory;
-use App\Services\Ledger;
 use App\Services\QuoteWriter;
 use App\Services\ZohoBooks;
 use App\Support\ActivityLogger;
@@ -63,7 +60,6 @@ class FinanceController extends Controller
                 'collected_month' => (float) Payment::query()->whereBetween('paid_on', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])->sum('amount'),
                 'gst' => $this->outputGst(),
             ],
-            'books' => $this->books(),
         ]);
     }
 
@@ -330,22 +326,41 @@ class FinanceController extends Controller
     public function proformaFromQuote(Quotation $quotation, ZohoBooks $zoho): RedirectResponse
     {
         $this->authorizeModule('finance', true);
-        $invoice = $this->raiseFromQuote($quotation, 'proforma');
-        $this->toast($this->booksNote($invoice, 'Proforma '.$invoice->number.' raised.', $zoho));
 
-        return back();
+        return $this->bill($quotation, 'proforma', $zoho, false);
     }
 
     public function invoiceFromQuote(Quotation $quotation, ZohoBooks $zoho): RedirectResponse
     {
         $this->authorizeModule('finance', true);
-        $invoice = $this->raiseFromQuote($quotation, 'tax');
-        $this->toast($this->booksNote($invoice, 'Invoice '.$invoice->number.' raised.', $zoho));
 
-        return redirect()->route('finance.index');
+        return $this->bill($quotation, 'tax', $zoho, true);
     }
 
-    public function storePayment(Request $request): RedirectResponse
+    public function syncBooks(ZohoBooks $zoho): RedirectResponse
+    {
+        $this->authorizeModule('finance', true);
+
+        if (! $zoho->configured()) {
+            $this->toast('Connect Zoho Books before syncing billing.', 'error');
+
+            return back();
+        }
+
+        try {
+            $count = $zoho->sync();
+        } catch (RuntimeException $exception) {
+            $this->toast($exception->getMessage(), 'error');
+
+            return back();
+        }
+
+        $this->toast('Synced '.$count.' billing records from Zoho Books.');
+
+        return back();
+    }
+
+    public function storePayment(Request $request, ZohoBooks $zoho): RedirectResponse
     {
         $user = $this->authorizeModule('finance', true);
         $data = $request->validate([
@@ -358,6 +373,13 @@ class FinanceController extends Controller
         ]);
 
         $invoice = Invoice::query()->findOrFail($request->integer('invoice_id'));
+
+        if (! $zoho->configured() || ! is_string($invoice->zoho_invoice_id) || $invoice->zoho_invoice_id === '') {
+            $this->toast('Receipts are recorded in Zoho Books. This invoice has to be billed there first.', 'error');
+
+            return back();
+        }
+
         $bank = round((float) $data['amount'], 2);
         $tds = round((float) ($data['tds_amount'] ?? 0), 2);
         $applied = round($bank + $tds, 2);
@@ -377,16 +399,44 @@ class FinanceController extends Controller
             'recorded_by' => $user->id,
         ]);
 
-        $invoice->amount_paid = number_format(round((float) $invoice->amount_paid + $applied, 2), 2, '.', '');
-        $invoice->refreshSettlement();
-        Ledger::postReceipt($payment);
-        ActivityLogger::log($invoice->customer_id, 'finance', 'Payment of '.Money::inr((float) $data['amount']).' recorded on '.$invoice->number.'.');
-        $this->toast('Payment recorded.');
+        try {
+            $zoho->recordPayment($invoice, $payment);
+        } catch (RuntimeException $exception) {
+            $payment->delete();
+            $this->toast($exception->getMessage(), 'error');
+
+            return back();
+        }
+
+        ActivityLogger::log($invoice->customer_id, 'finance', 'Payment of '.Money::inr((float) $data['amount']).' recorded in Zoho Books on '.$invoice->number.'.');
+        $this->toast('Payment sent to Zoho Books.');
 
         return back();
     }
 
-    private function raiseFromQuote(Quotation $quotation, string $kind): Invoice
+    private function bill(Quotation $quotation, string $kind, ZohoBooks $zoho, bool $toFinance): RedirectResponse
+    {
+        if (! $zoho->configured()) {
+            $this->toast('Billing runs in Zoho Books. Connect the organization before raising this document.', 'error');
+
+            return back();
+        }
+
+        try {
+            $invoice = $this->raiseFromQuote($quotation, $kind, $zoho);
+        } catch (RuntimeException $exception) {
+            $this->toast($exception->getMessage(), 'error');
+
+            return back();
+        }
+
+        $label = $kind === 'proforma' ? 'Proforma' : 'Invoice';
+        $this->toast($label.' '.$invoice->number.' billed in Zoho Books.');
+
+        return $toFinance ? redirect()->route('finance.index') : back();
+    }
+
+    private function raiseFromQuote(Quotation $quotation, string $kind, ZohoBooks $zoho): Invoice
     {
         $quotation->loadMissing('items');
         $proforma = $kind === 'proforma';
@@ -426,15 +476,21 @@ class FinanceController extends Controller
             ]);
         }
 
-        if (! $proforma) {
-            Ledger::postInvoice($invoice);
+        try {
+            $zoho->pushInvoice($invoice);
+        } catch (RuntimeException $exception) {
+            $invoice->items()->delete();
+            $invoice->delete();
 
-            if ($quotation->status === 'draft' || $quotation->status === 'sent') {
-                $quotation->update(['status' => 'accepted']);
-            }
+            throw $exception;
         }
 
-        ActivityLogger::log($quotation->customer_id, 'finance', ($proforma ? 'Proforma ' : 'Invoice ').$invoice->number.' raised from '.$quotation->number.'.', $invoice);
+        if (! $proforma && ($quotation->status === 'draft' || $quotation->status === 'sent' || $quotation->status === 'revision')) {
+            $quotation->update(['status' => 'accepted']);
+        }
+
+        $invoice->refresh();
+        ActivityLogger::log($quotation->customer_id, 'finance', ($proforma ? 'Proforma ' : 'Invoice ').$invoice->number.' billed in Zoho Books from '.$quotation->number.'.', $invoice);
 
         return $invoice;
     }
@@ -458,23 +514,6 @@ class FinanceController extends Controller
         }
 
         return ' Quoted in '.$quotation->currency.' at 1 '.$quotation->currency.' = ₹'.number_format((float) $quotation->exchange_rate, 4).'. Amounts on this invoice are in INR.';
-    }
-
-    private function booksNote(Invoice $invoice, string $base, ZohoBooks $zoho): string
-    {
-        if (! $zoho->configured()) {
-            return $base.' Zoho Books is not connected, so it stays on this desk.';
-        }
-
-        try {
-            $zoho->pushInvoice($invoice);
-        } catch (RuntimeException $exception) {
-            return $base.' '.$exception->getMessage();
-        }
-
-        $invoice->refresh();
-
-        return $base.' Zoho Books number '.$invoice->zoho_invoice_number.'.';
     }
 
     /**
@@ -562,49 +601,27 @@ class FinanceController extends Controller
     }
 
     /**
-     * @return array{taxable: float, cgst: float, sgst: float, igst: float}
+     * @return array{taxable: float, output: float, cgst: float, sgst: float, igst: float}
      */
     private function outputGst(): array
     {
         $invoices = Invoice::query()
             ->whereBetween('issue_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
-            ->get(['subtotal', 'cgst_amount', 'sgst_amount', 'igst_amount']);
+            ->get(['subtotal', 'tax_amount', 'cgst_amount', 'sgst_amount', 'igst_amount']);
+        $output = 0.0;
+
+        foreach ($invoices as $invoice) {
+            $split = (float) $invoice->cgst_amount + (float) $invoice->sgst_amount + (float) $invoice->igst_amount;
+            $output += $split > 0 ? $split : (float) $invoice->tax_amount;
+        }
 
         return [
             'taxable' => round((float) $invoices->sum('subtotal'), 2),
+            'output' => round($output, 2),
             'cgst' => round((float) $invoices->sum('cgst_amount'), 2),
             'sgst' => round((float) $invoices->sum('sgst_amount'), 2),
             'igst' => round((float) $invoices->sum('igst_amount'), 2),
         ];
-    }
-
-    /**
-     * @return array{trial: list<array{code: string, name: string, debit: float, credit: float}>}
-     */
-    private function books(): array
-    {
-        $trial = [];
-
-        foreach (JournalLine::query()->with('account')->get() as $line) {
-            $account = $line->account;
-
-            if (! $account instanceof Account) {
-                continue;
-            }
-
-            $code = $account->code;
-
-            if (! isset($trial[$code])) {
-                $trial[$code] = ['code' => $code, 'name' => $account->name, 'debit' => 0.0, 'credit' => 0.0];
-            }
-
-            $trial[$code]['debit'] = round($trial[$code]['debit'] + (float) $line->debit, 2);
-            $trial[$code]['credit'] = round($trial[$code]['credit'] + (float) $line->credit, 2);
-        }
-
-        ksort($trial);
-
-        return ['trial' => array_values($trial)];
     }
 
     /**

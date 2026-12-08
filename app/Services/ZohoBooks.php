@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Quotation;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -96,9 +97,223 @@ class ZohoBooks
         $invoice->forceFill([
             'zoho_invoice_id' => (string) $id,
             'zoho_invoice_number' => is_string($number) ? $number : $invoice->number,
+            'number' => is_string($number) ? $number : $invoice->number,
         ])->save();
+        $this->applyRemoteInvoice($invoice, $record);
 
         return (string) $id;
+    }
+
+    public function recordPayment(Invoice $invoice, Payment $payment): void
+    {
+        $invoice->loadMissing('customer');
+        $customer = $invoice->customer;
+        abort_unless($customer instanceof Customer, 404);
+        abort_unless(is_string($invoice->zoho_invoice_id) && $invoice->zoho_invoice_id !== '', 422);
+
+        $applied = round((float) $payment->amount + (float) $payment->tds_amount, 2);
+        $response = $this->send('post', '/customerpayments', [
+            'customer_id' => $this->contactId($customer),
+            'payment_mode' => 'Bank Transfer',
+            'amount' => (float) $payment->amount,
+            'tax_amount_withheld' => (float) $payment->tds_amount,
+            'date' => $payment->paid_on->toDateString(),
+            'reference_number' => $payment->reference,
+            'invoices' => [[
+                'invoice_id' => $invoice->zoho_invoice_id,
+                'amount_applied' => $applied,
+            ]],
+        ]);
+        $record = $response->json('payment');
+        $id = is_array($record) ? ($record['payment_id'] ?? null) : null;
+
+        if (! is_string($id) && ! is_numeric($id)) {
+            throw new RuntimeException('Zoho Books did not return the receipt.');
+        }
+
+        $payment->forceFill(['zoho_payment_id' => (string) $id])->save();
+        $this->refreshInvoice($invoice);
+    }
+
+    public function refreshInvoice(Invoice $invoice): void
+    {
+        if (! is_string($invoice->zoho_invoice_id) || $invoice->zoho_invoice_id === '') {
+            return;
+        }
+
+        $response = $this->send('get', '/invoices/'.$invoice->zoho_invoice_id);
+        $record = $response->json('invoice');
+
+        if (is_array($record)) {
+            $this->applyRemoteInvoice($invoice, $record);
+        }
+    }
+
+    public function sync(): int
+    {
+        $count = 0;
+        $count += $this->syncCollection('/invoices', 'invoices', function (array $row): bool {
+            return $this->mirrorInvoice($row);
+        });
+        $count += $this->syncCollection('/customerpayments', 'customerpayments', function (array $row): bool {
+            return $this->mirrorPayment($row);
+        });
+
+        return $count;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function applyRemoteInvoice(Invoice $invoice, array $row): void
+    {
+        $number = $row['invoice_number'] ?? null;
+        $total = isset($row['total']) && is_numeric($row['total']) ? round((float) $row['total'], 2) : null;
+        $balance = isset($row['balance']) && is_numeric($row['balance']) ? round((float) $row['balance'], 2) : null;
+        $status = $this->localStatus($row['status'] ?? null);
+
+        $invoice->forceFill([
+            'number' => is_string($number) && $number !== '' ? $number : $invoice->number,
+            'zoho_invoice_number' => is_string($number) && $number !== '' ? $number : $invoice->zoho_invoice_number,
+            'status' => $status,
+            'subtotal' => isset($row['sub_total']) && is_numeric($row['sub_total']) ? round((float) $row['sub_total'], 2) : $invoice->subtotal,
+            'tax_amount' => isset($row['tax_total']) && is_numeric($row['tax_total']) ? round((float) $row['tax_total'], 2) : $invoice->tax_amount,
+            'total' => $total ?? $invoice->total,
+            'amount_paid' => $total !== null && $balance !== null ? max(0, round($total - $balance, 2)) : $invoice->amount_paid,
+        ])->save();
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function mirrorInvoice(array $row): bool
+    {
+        $zohoId = $row['invoice_id'] ?? null;
+        $contactId = $row['customer_id'] ?? null;
+
+        if ((! is_string($zohoId) && ! is_numeric($zohoId)) || (! is_string($contactId) && ! is_numeric($contactId))) {
+            return false;
+        }
+
+        $customer = Customer::query()->where('zoho_contact_id', (string) $contactId)->first();
+
+        if (! $customer instanceof Customer) {
+            return false;
+        }
+
+        $invoice = Invoice::query()->firstOrNew(['zoho_invoice_id' => (string) $zohoId]);
+        $invoice->customer_id = $customer->id;
+
+        if (! $invoice->exists) {
+            $invoice->kind = 'tax';
+            $invoice->forceFill([
+                'issue_date' => is_string($row['date'] ?? null) ? $row['date'] : today()->toDateString(),
+                'due_date' => is_string($row['due_date'] ?? null) ? $row['due_date'] : null,
+                'number' => is_string($row['invoice_number'] ?? null) ? $row['invoice_number'] : 'ZB-'.$zohoId,
+                'status' => 'issued',
+                'subtotal' => '0.00',
+                'tax_amount' => '0.00',
+                'total' => '0.00',
+                'amount_paid' => '0.00',
+                'notes' => 'Synced from Zoho Books.',
+            ]);
+        }
+
+        $invoice->save();
+        $this->applyRemoteInvoice($invoice, $row);
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function mirrorPayment(array $row): bool
+    {
+        $zohoId = $row['payment_id'] ?? null;
+        $contactId = $row['customer_id'] ?? null;
+
+        if ((! is_string($zohoId) && ! is_numeric($zohoId)) || (! is_string($contactId) && ! is_numeric($contactId))) {
+            return false;
+        }
+
+        if (Payment::query()->where('zoho_payment_id', (string) $zohoId)->exists()) {
+            return false;
+        }
+
+        $customer = Customer::query()->where('zoho_contact_id', (string) $contactId)->first();
+
+        if (! $customer instanceof Customer) {
+            return false;
+        }
+
+        $invoiceId = null;
+        $applied = $row['invoices'] ?? null;
+
+        if (is_array($applied) && isset($applied[0]) && is_array($applied[0])) {
+            $remoteInvoice = $applied[0]['invoice_id'] ?? null;
+
+            if (is_string($remoteInvoice) || is_numeric($remoteInvoice)) {
+                $invoiceId = Invoice::query()->where('zoho_invoice_id', (string) $remoteInvoice)->value('id');
+            }
+        }
+
+        if (! is_numeric($invoiceId)) {
+            return false;
+        }
+
+        Payment::query()->create([
+            'invoice_id' => (int) $invoiceId,
+            'customer_id' => $customer->id,
+            'amount' => is_numeric($row['amount'] ?? null) ? $row['amount'] : 0,
+            'tds_amount' => is_numeric($row['tax_amount_withheld'] ?? null) ? $row['tax_amount_withheld'] : 0,
+            'method' => 'neft',
+            'reference' => is_string($row['reference_number'] ?? null) ? $row['reference_number'] : null,
+            'paid_on' => is_string($row['date'] ?? null) ? $row['date'] : today()->toDateString(),
+            'zoho_payment_id' => (string) $zohoId,
+        ]);
+
+        return true;
+    }
+
+    /**
+     * @param  callable(array<string, mixed>): bool  $store
+     */
+    private function syncCollection(string $path, string $key, callable $store): int
+    {
+        $count = 0;
+
+        for ($page = 1; $page <= 5; $page++) {
+            $response = $this->send('get', $path, ['page' => $page, 'per_page' => 200]);
+            $rows = $response->json($key);
+
+            if (! is_array($rows)) {
+                break;
+            }
+
+            foreach ($rows as $row) {
+                if (is_array($row) && $store($row)) {
+                    $count++;
+                }
+            }
+
+            if ($response->json('page_context.has_more_page') !== true) {
+                break;
+            }
+        }
+
+        return $count;
+    }
+
+    private function localStatus(mixed $status): string
+    {
+        return match (is_string($status) ? strtolower($status) : '') {
+            'paid' => 'paid',
+            'void' => 'void',
+            'draft' => 'draft',
+            'partially_paid' => 'partial',
+            default => 'issued',
+        };
     }
 
     private function contactId(Customer $customer): string
