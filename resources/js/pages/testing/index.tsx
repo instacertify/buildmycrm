@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -104,7 +105,13 @@ export default function TestingIndex({
         },
     });
     const standardId = Number(form.watch('standard_id'));
-    const choices = offers.filter((offer) => offer.standard_id === standardId);
+    const choices = offers
+        .filter((offer) => offer.standard_id === standardId)
+        .sort((a, b) => a.price - b.price);
+    const cheapest = choices[0];
+    const fastest = [...choices].sort(
+        (a, b) => a.tat_days - b.tat_days || a.price - b.price,
+    )[0];
     const standards = Array.from(
         new Map(offers.map((offer) => [offer.standard_id, offer])).values(),
     );
@@ -237,7 +244,7 @@ export default function TestingIndex({
             <Page
                 eyebrow="Laboratory"
                 title="Testing"
-                description="A test belongs to the client's project. Choose the customer, the project, the standard, and the laboratory."
+                description="A test belongs to the client's project. Pick the standard, then a laboratory that runs it. The cheapest price and the shortest lead time are marked."
                 actions={
                     can.write ? (
                         <Button type="button" onClick={() => setOpen(true)}>
@@ -280,7 +287,11 @@ export default function TestingIndex({
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
-                        <DialogTitle>Allocate a test</DialogTitle>
+                        <DialogTitle>Assign a test to a customer</DialogTitle>
+                        <DialogDescription>
+                            The test is stored on the customer. Laboratories
+                            that run the chosen standard are suggested below.
+                        </DialogDescription>
                     </DialogHeader>
                     <form
                         className="grid gap-3"
@@ -307,7 +318,7 @@ export default function TestingIndex({
                             );
                         })}
                     >
-                        <Field label="Customer">
+                        <Field label="Customer this test is for">
                             <select
                                 className={controlClass}
                                 {...form.register('customer_id')}
@@ -353,16 +364,22 @@ export default function TestingIndex({
                                         'standard_id',
                                         Number(event.target.value),
                                     );
-                                    const next = offers.find(
-                                        (offer) =>
-                                            offer.standard_id ===
-                                            Number(event.target.value),
-                                    );
+                                    const next = offers
+                                        .filter(
+                                            (offer) =>
+                                                offer.standard_id ===
+                                                Number(event.target.value),
+                                        )
+                                        .sort((a, b) => a.price - b.price)[0];
                                     if (next) {
                                         form.setValue('lab_id', next.lab_id);
                                         form.setValue(
                                             'quoted_price',
                                             next.price,
+                                        );
+                                        form.setValue(
+                                            'due_on',
+                                            leadDate(next.tat_days),
                                         );
                                     }
                                 }}
@@ -378,7 +395,7 @@ export default function TestingIndex({
                                 ))}
                             </select>
                         </Field>
-                        <Field label="Laboratory from the price book">
+                        <Field label="Laboratory">
                             <select
                                 className={controlClass}
                                 {...form.register('lab_id')}
@@ -392,11 +409,16 @@ export default function TestingIndex({
                                         'lab_id',
                                         Number(event.target.value),
                                     );
-                                    if (offer)
+                                    if (offer) {
                                         form.setValue(
                                             'quoted_price',
                                             offer.price,
                                         );
+                                        form.setValue(
+                                            'due_on',
+                                            leadDate(offer.tat_days),
+                                        );
+                                    }
                                 }}
                             >
                                 <option value="">Select</option>
@@ -410,8 +432,21 @@ export default function TestingIndex({
                         </Field>
                         <div className="grid gap-2">
                             <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                Labs that run this test
+                                Laboratories that run this standard
                             </p>
+                            {cheapest && fastest ? (
+                                <p className="text-sm text-muted-foreground">
+                                    {cheapest.id === fastest.id
+                                        ? `${cheapest.lab_name} is the cheapest and the shortest lead time: ${inr(cheapest.price)} in ${cheapest.tat_days} days.`
+                                        : `Cheapest is ${cheapest.lab_name} at ${inr(cheapest.price)}, ${cheapest.tat_days} days. Shortest lead time is ${fastest.lab_name}, ${fastest.tat_days} days at ${inr(fastest.price)}.`}
+                                </p>
+                            ) : null}
+                            <a
+                                href={`/labs/standards/${standardId}/download`}
+                                className="text-sm font-medium text-[#225175] hover:underline"
+                            >
+                                Download this standard
+                            </a>
                             {choices.length === 0 ? (
                                 <p className="text-xs text-muted-foreground">
                                     No laboratory in the test library runs this
@@ -437,10 +472,24 @@ export default function TestingIndex({
                                                     'quoted_price',
                                                     offer.price,
                                                 );
+                                                form.setValue(
+                                                    'due_on',
+                                                    leadDate(offer.tat_days),
+                                                );
                                             }}
                                         >
-                                            <span className="text-sm font-semibold">
+                                            <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
                                                 {offer.lab_name}
+                                                {cheapest?.id === offer.id ? (
+                                                    <span className="rounded-full bg-[#e3f9ef] px-2 py-0.5 text-[11px] font-semibold text-[#007a47]">
+                                                        Cheapest
+                                                    </span>
+                                                ) : null}
+                                                {fastest?.id === offer.id ? (
+                                                    <span className="rounded-full bg-[#eaf2ff] px-2 py-0.5 text-[11px] font-semibold text-[#2563c9]">
+                                                        Fastest
+                                                    </span>
+                                                ) : null}
                                             </span>
                                             <span className="mt-1 block text-xs text-muted-foreground">
                                                 {offer.lab_city
@@ -512,6 +561,15 @@ export default function TestingIndex({
             </Dialog>
         </>
     );
+}
+
+function leadDate(days: number): string {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+
+    return `${date.getFullYear()}-${month}-${day}`;
 }
 
 TestingIndex.layout = { breadcrumbs: [{ title: 'Testing', href: '/testing' }] };

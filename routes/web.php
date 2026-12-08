@@ -81,6 +81,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('labs', [LabController::class, 'index'])->name('labs.index');
     Route::post('labs', [LabController::class, 'store'])->name('labs.store');
     Route::post('labs/prices', [LabController::class, 'storePrice'])->name('labs.prices.store');
+    Route::get('labs/standards/{standard}/download', [LabController::class, 'download'])->name('labs.standards.download');
+    Route::post('labs/standards/{standard}/file', [LabController::class, 'storeFile'])->name('labs.standards.file');
 
     Route::get('certifications', [CertificationController::class, 'index'])->name('certifications.index');
     Route::post('certifications', [CertificationController::class, 'store'])->name('certifications.store');
