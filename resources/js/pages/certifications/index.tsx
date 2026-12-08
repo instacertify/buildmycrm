@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { statusColor } from '@/components/meridian/board-ui';
-import { Field, Page, Panel } from '@/components/meridian/ui';
+import { CaptureBlock, Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -180,128 +180,150 @@ export default function CertificationsIndex({
                             }),
                         )}
                     >
-                        <Field label="Customer">
-                            <select
-                                className={controlClass}
-                                {...form.register('customer_id')}
-                            >
-                                {customers.map((customer) => (
-                                    <option
-                                        key={customer.id}
-                                        value={customer.id}
-                                    >
-                                        {customer.brand_name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Project for this client">
-                            <select
-                                className={controlClass}
-                                {...form.register('project_id')}
-                            >
-                                <option value="">None yet</option>
-                                {projects
-                                    .filter(
-                                        (project) =>
-                                            project.customer_id ===
-                                            Number(form.watch('customer_id')),
-                                    )
-                                    .map((project) => (
+                        <CaptureBlock
+                            tone="blue"
+                            title="Client"
+                            columns={false}
+                        >
+                            <Field label="Customer">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('customer_id')}
+                                >
+                                    {customers.map((customer) => (
                                         <option
-                                            key={project.id}
-                                            value={project.id}
+                                            key={customer.id}
+                                            value={customer.id}
                                         >
-                                            {project.code} · {project.name}
+                                            {customer.brand_name}
                                         </option>
                                     ))}
-                            </select>
-                        </Field>
-                        <Field label="Scheme">
-                            <select
-                                className={controlClass}
-                                value={chosen}
-                                onChange={(event) => {
-                                    const next = event.target.value;
-                                    const lists =
-                                        catalog.service_documents[next] ?? {};
-                                    const nextSubtype =
-                                        Object.keys(lists).find(
-                                            (key) => key !== '*',
-                                        ) ?? '';
-                                    const nextStages =
-                                        catalog.cert_schemes[next]?.stages ??
-                                        {};
-                                    form.setValue('scheme', next);
-                                    form.setValue('subtype', nextSubtype);
-                                    form.setValue(
-                                        'stage',
-                                        Object.keys(nextStages)[0] ??
-                                            'documents',
-                                    );
-                                }}
-                            >
-                                {Object.entries(catalog.cert_schemes).map(
-                                    ([key, item]) => (
-                                        <option key={key} value={key}>
-                                            {item.label}
-                                        </option>
-                                    ),
-                                )}
-                            </select>
-                        </Field>
-                        <Field label="Service">
-                            <select
-                                className={controlClass}
-                                value={subtype}
-                                onChange={(event) =>
-                                    form.setValue('subtype', event.target.value)
-                                }
-                            >
-                                {subtypes.map((key) => (
-                                    <option key={key} value={key}>
-                                        {key}
-                                    </option>
-                                ))}
-                            </select>
-                            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                                {documentList.map((name) => (
-                                    <li key={name}>{name}</li>
-                                ))}
-                            </ul>
-                        </Field>
-                        <Field
-                            label="Product"
-                            error={form.formState.errors.product?.message}
+                                </select>
+                            </Field>
+                            <Field label="Project for this client">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('project_id')}
+                                >
+                                    <option value="">None yet</option>
+                                    {projects
+                                        .filter(
+                                            (project) =>
+                                                project.customer_id ===
+                                                Number(
+                                                    form.watch('customer_id'),
+                                                ),
+                                        )
+                                        .map((project) => (
+                                            <option
+                                                key={project.id}
+                                                value={project.id}
+                                            >
+                                                {project.code} · {project.name}
+                                            </option>
+                                        ))}
+                                </select>
+                            </Field>
+                        </CaptureBlock>
+                        <CaptureBlock
+                            tone="green"
+                            title="Certification"
+                            columns={false}
                         >
-                            <Input {...form.register('product')} />
-                        </Field>
-                        <Field label="Stage">
-                            <select
-                                className={controlClass}
-                                {...form.register('stage')}
+                            <Field label="Scheme">
+                                <select
+                                    className={controlClass}
+                                    value={chosen}
+                                    onChange={(event) => {
+                                        const next = event.target.value;
+                                        const lists =
+                                            catalog.service_documents[next] ??
+                                            {};
+                                        const nextSubtype =
+                                            Object.keys(lists).find(
+                                                (key) => key !== '*',
+                                            ) ?? '';
+                                        const nextStages =
+                                            catalog.cert_schemes[next]
+                                                ?.stages ?? {};
+                                        form.setValue('scheme', next);
+                                        form.setValue('subtype', nextSubtype);
+                                        form.setValue(
+                                            'stage',
+                                            Object.keys(nextStages)[0] ??
+                                                'documents',
+                                        );
+                                    }}
+                                >
+                                    {Object.entries(catalog.cert_schemes).map(
+                                        ([key, item]) => (
+                                            <option key={key} value={key}>
+                                                {item.label}
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            </Field>
+                            <Field label="Service">
+                                <select
+                                    className={controlClass}
+                                    value={subtype}
+                                    onChange={(event) =>
+                                        form.setValue(
+                                            'subtype',
+                                            event.target.value,
+                                        )
+                                    }
+                                >
+                                    {subtypes.map((key) => (
+                                        <option key={key} value={key}>
+                                            {key}
+                                        </option>
+                                    ))}
+                                </select>
+                                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                                    {documentList.map((name) => (
+                                        <li key={name}>{name}</li>
+                                    ))}
+                                </ul>
+                            </Field>
+                            <Field
+                                label="Product"
+                                error={form.formState.errors.product?.message}
                             >
-                                {Object.entries(
-                                    catalog.cert_schemes[chosen]?.stages ?? {},
-                                ).map(([key, label]) => (
-                                    <option key={key} value={key}>
-                                        {label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Owner">
-                            <select
-                                className={controlClass}
-                                {...form.register('owner_id')}
-                            >
-                                {people.map((person) => (
-                                    <option key={person.id} value={person.id}>
-                                        {person.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                                <Input {...form.register('product')} />
+                            </Field>
+                            <Field label="Stage">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('stage')}
+                                >
+                                    {Object.entries(
+                                        catalog.cert_schemes[chosen]?.stages ??
+                                            {},
+                                    ).map(([key, label]) => (
+                                        <option key={key} value={key}>
+                                            {label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Owner">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('owner_id')}
+                                >
+                                    {people.map((person) => (
+                                        <option
+                                            key={person.id}
+                                            value={person.id}
+                                        >
+                                            {person.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                        </CaptureBlock>
                         <Button type="submit">Open file</Button>
                     </form>
                 </DialogContent>

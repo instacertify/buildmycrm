@@ -237,7 +237,7 @@ export function AppSidebarHeader({
                         }}
                         placeholder="Search CRM (Ctrl+K)..."
                         aria-label="Global CRM search"
-                        className="h-9 w-full rounded-lg border border-input bg-[#f5fafd] pr-8 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#225175] focus:bg-white focus:ring-2 focus:ring-[#225175]/20 focus:outline-none"
+                        className="h-9 w-full rounded-lg border border-[#e4e0d6] bg-white pr-8 pl-9 text-sm text-[#1b2430] placeholder:text-muted-foreground focus:border-[#0c2340] focus:ring-2 focus:ring-[#0c2340]/15 focus:outline-none"
                     />
                     {query ? (
                         <button

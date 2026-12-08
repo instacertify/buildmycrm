@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { StatusCell } from '@/components/meridian/board-ui';
 import { DataTable } from '@/components/meridian/data-table';
-import { Field, Page, Panel } from '@/components/meridian/ui';
+import { CaptureBlock, Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -318,198 +318,225 @@ export default function TestingIndex({
                             );
                         })}
                     >
-                        <Field label="Customer this test is for">
-                            <select
-                                className={controlClass}
-                                {...form.register('customer_id')}
-                            >
-                                {customers.map((customer) => (
-                                    <option
-                                        key={customer.id}
-                                        value={customer.id}
-                                    >
-                                        {customer.brand_name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Project for this client">
-                            <select
-                                className={controlClass}
-                                {...form.register('project_id')}
-                            >
-                                <option value="">None</option>
-                                {projects
-                                    .filter(
-                                        (project) =>
-                                            project.customer_id ===
-                                            Number(form.watch('customer_id')),
-                                    )
-                                    .map((project) => (
+                        <CaptureBlock
+                            tone="blue"
+                            title="Client"
+                            columns={false}
+                        >
+                            <Field label="Customer this test is for">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('customer_id')}
+                                >
+                                    {customers.map((customer) => (
                                         <option
-                                            key={project.id}
-                                            value={project.id}
+                                            key={customer.id}
+                                            value={customer.id}
                                         >
-                                            {project.code} · {project.name}
+                                            {customer.brand_name}
                                         </option>
                                     ))}
-                            </select>
-                        </Field>
-                        <Field label="Standard">
-                            <select
-                                className={controlClass}
-                                {...form.register('standard_id')}
-                                onChange={(event) => {
-                                    form.setValue(
-                                        'standard_id',
-                                        Number(event.target.value),
-                                    );
-                                    const next = offers
+                                </select>
+                            </Field>
+                            <Field label="Project for this client">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('project_id')}
+                                >
+                                    <option value="">None</option>
+                                    {projects
                                         .filter(
-                                            (offer) =>
-                                                offer.standard_id ===
-                                                Number(event.target.value),
+                                            (project) =>
+                                                project.customer_id ===
+                                                Number(
+                                                    form.watch('customer_id'),
+                                                ),
                                         )
-                                        .sort((a, b) => a.price - b.price)[0];
-                                    if (next) {
-                                        form.setValue('lab_id', next.lab_id);
+                                        .map((project) => (
+                                            <option
+                                                key={project.id}
+                                                value={project.id}
+                                            >
+                                                {project.code} · {project.name}
+                                            </option>
+                                        ))}
+                                </select>
+                            </Field>
+                        </CaptureBlock>
+                        <CaptureBlock
+                            tone="purple"
+                            title="Laboratory"
+                            columns={false}
+                        >
+                            <Field label="Standard">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('standard_id')}
+                                    onChange={(event) => {
                                         form.setValue(
-                                            'quoted_price',
-                                            next.price,
-                                        );
-                                        form.setValue(
-                                            'due_on',
-                                            leadDate(next.tat_days),
-                                        );
-                                    }
-                                }}
-                            >
-                                {standards.map((offer) => (
-                                    <option
-                                        key={offer.standard_id}
-                                        value={offer.standard_id}
-                                    >
-                                        {offer.standard_code} ·{' '}
-                                        {offer.standard_title}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field label="Laboratory">
-                            <select
-                                className={controlClass}
-                                {...form.register('lab_id')}
-                                onChange={(event) => {
-                                    const offer = choices.find(
-                                        (item) =>
-                                            item.lab_id ===
+                                            'standard_id',
                                             Number(event.target.value),
-                                    );
-                                    form.setValue(
-                                        'lab_id',
-                                        Number(event.target.value),
-                                    );
-                                    if (offer) {
-                                        form.setValue(
-                                            'quoted_price',
-                                            offer.price,
                                         );
-                                        form.setValue(
-                                            'due_on',
-                                            leadDate(offer.tat_days),
-                                        );
-                                    }
-                                }}
-                            >
-                                <option value="">Select</option>
-                                {choices.map((offer) => (
-                                    <option key={offer.id} value={offer.lab_id}>
-                                        {offer.lab_name} · {inr(offer.price)} ·{' '}
-                                        {offer.tat_days} days
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <div className="grid gap-2">
-                            <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                Laboratories that run this standard
-                            </p>
-                            {cheapest && fastest ? (
-                                <p className="text-sm text-muted-foreground">
-                                    {cheapest.id === fastest.id
-                                        ? `${cheapest.lab_name} is the cheapest and the shortest lead time: ${inr(cheapest.price)} in ${cheapest.tat_days} days.`
-                                        : `Cheapest is ${cheapest.lab_name} at ${inr(cheapest.price)}, ${cheapest.tat_days} days. Shortest lead time is ${fastest.lab_name}, ${fastest.tat_days} days at ${inr(fastest.price)}.`}
-                                </p>
-                            ) : null}
-                            <a
-                                href={`/labs/standards/${standardId}/download`}
-                                className="text-sm font-medium text-[#225175] hover:underline"
-                            >
-                                Download this standard
-                            </a>
-                            {choices.length === 0 ? (
-                                <p className="text-xs text-muted-foreground">
-                                    No laboratory in the test library runs this
-                                    standard yet.
-                                </p>
-                            ) : (
-                                choices.map((offer) => {
-                                    const selected =
-                                        Number(form.watch('lab_id')) ===
-                                        offer.lab_id;
-
-                                    return (
-                                        <button
-                                            key={offer.id}
-                                            type="button"
-                                            className={`rounded-lg border px-3 py-2 text-left ${selected ? 'border-[#ef6a24] bg-[#fff4e2]' : 'bg-white'}`}
-                                            onClick={() => {
-                                                form.setValue(
-                                                    'lab_id',
-                                                    offer.lab_id,
-                                                );
-                                                form.setValue(
-                                                    'quoted_price',
-                                                    offer.price,
-                                                );
-                                                form.setValue(
-                                                    'due_on',
-                                                    leadDate(offer.tat_days),
-                                                );
-                                            }}
+                                        const next = offers
+                                            .filter(
+                                                (offer) =>
+                                                    offer.standard_id ===
+                                                    Number(event.target.value),
+                                            )
+                                            .sort(
+                                                (a, b) => a.price - b.price,
+                                            )[0];
+                                        if (next) {
+                                            form.setValue(
+                                                'lab_id',
+                                                next.lab_id,
+                                            );
+                                            form.setValue(
+                                                'quoted_price',
+                                                next.price,
+                                            );
+                                            form.setValue(
+                                                'due_on',
+                                                leadDate(next.tat_days),
+                                            );
+                                        }
+                                    }}
+                                >
+                                    {standards.map((offer) => (
+                                        <option
+                                            key={offer.standard_id}
+                                            value={offer.standard_id}
                                         >
-                                            <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
-                                                {offer.lab_name}
-                                                {cheapest?.id === offer.id ? (
-                                                    <span className="rounded-full bg-[#e3f9ef] px-2 py-0.5 text-[11px] font-semibold text-[#007a47]">
-                                                        Cheapest
-                                                    </span>
-                                                ) : null}
-                                                {fastest?.id === offer.id ? (
-                                                    <span className="rounded-full bg-[#eaf2ff] px-2 py-0.5 text-[11px] font-semibold text-[#2563c9]">
-                                                        Fastest
-                                                    </span>
-                                                ) : null}
-                                            </span>
-                                            <span className="mt-1 block text-xs text-muted-foreground">
-                                                {offer.lab_city
-                                                    ? `${offer.lab_city} · `
-                                                    : ''}
-                                                {inr(offer.price)} ·{' '}
-                                                {offer.tat_days} days
-                                                {offer.accredited
-                                                    ? ' · accredited'
-                                                    : ''}
-                                                {offer.sample_note
-                                                    ? ` · ${offer.sample_note}`
-                                                    : ''}
-                                            </span>
-                                        </button>
-                                    );
-                                })
-                            )}
-                        </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                                            {offer.standard_code} ·{' '}
+                                            {offer.standard_title}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Laboratory">
+                                <select
+                                    className={controlClass}
+                                    {...form.register('lab_id')}
+                                    onChange={(event) => {
+                                        const offer = choices.find(
+                                            (item) =>
+                                                item.lab_id ===
+                                                Number(event.target.value),
+                                        );
+                                        form.setValue(
+                                            'lab_id',
+                                            Number(event.target.value),
+                                        );
+                                        if (offer) {
+                                            form.setValue(
+                                                'quoted_price',
+                                                offer.price,
+                                            );
+                                            form.setValue(
+                                                'due_on',
+                                                leadDate(offer.tat_days),
+                                            );
+                                        }
+                                    }}
+                                >
+                                    <option value="">Select</option>
+                                    {choices.map((offer) => (
+                                        <option
+                                            key={offer.id}
+                                            value={offer.lab_id}
+                                        >
+                                            {offer.lab_name} ·{' '}
+                                            {inr(offer.price)} ·{' '}
+                                            {offer.tat_days} days
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <div className="grid gap-2">
+                                <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                    Laboratories that run this standard
+                                </p>
+                                {cheapest && fastest ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        {cheapest.id === fastest.id
+                                            ? `${cheapest.lab_name} is the cheapest and the shortest lead time: ${inr(cheapest.price)} in ${cheapest.tat_days} days.`
+                                            : `Cheapest is ${cheapest.lab_name} at ${inr(cheapest.price)}, ${cheapest.tat_days} days. Shortest lead time is ${fastest.lab_name}, ${fastest.tat_days} days at ${inr(fastest.price)}.`}
+                                    </p>
+                                ) : null}
+                                <a
+                                    href={`/labs/standards/${standardId}/download`}
+                                    className="text-sm font-medium text-[#225175] hover:underline"
+                                >
+                                    Download this standard
+                                </a>
+                                {choices.length === 0 ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        No laboratory in the test library runs
+                                        this standard yet.
+                                    </p>
+                                ) : (
+                                    choices.map((offer) => {
+                                        const selected =
+                                            Number(form.watch('lab_id')) ===
+                                            offer.lab_id;
+
+                                        return (
+                                            <button
+                                                key={offer.id}
+                                                type="button"
+                                                className={`rounded-lg border px-3 py-2 text-left ${selected ? 'border-[#ef6a24] bg-[#fff4e2]' : 'bg-white'}`}
+                                                onClick={() => {
+                                                    form.setValue(
+                                                        'lab_id',
+                                                        offer.lab_id,
+                                                    );
+                                                    form.setValue(
+                                                        'quoted_price',
+                                                        offer.price,
+                                                    );
+                                                    form.setValue(
+                                                        'due_on',
+                                                        leadDate(
+                                                            offer.tat_days,
+                                                        ),
+                                                    );
+                                                }}
+                                            >
+                                                <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+                                                    {offer.lab_name}
+                                                    {cheapest?.id ===
+                                                    offer.id ? (
+                                                        <span className="rounded-full bg-[#e3f9ef] px-2 py-0.5 text-[11px] font-semibold text-[#007a47]">
+                                                            Cheapest
+                                                        </span>
+                                                    ) : null}
+                                                    {fastest?.id ===
+                                                    offer.id ? (
+                                                        <span className="rounded-full bg-[#eaf2ff] px-2 py-0.5 text-[11px] font-semibold text-[#2563c9]">
+                                                            Fastest
+                                                        </span>
+                                                    ) : null}
+                                                </span>
+                                                <span className="mt-1 block text-xs text-muted-foreground">
+                                                    {offer.lab_city
+                                                        ? `${offer.lab_city} · `
+                                                        : ''}
+                                                    {inr(offer.price)} ·{' '}
+                                                    {offer.tat_days} days
+                                                    {offer.accredited
+                                                        ? ' · accredited'
+                                                        : ''}
+                                                    {offer.sample_note
+                                                        ? ` · ${offer.sample_note}`
+                                                        : ''}
+                                                </span>
+                                            </button>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </CaptureBlock>
+                        <CaptureBlock tone="orange" title="Assignment">
                             <Field label="Client price">
                                 <Input
                                     type="number"
@@ -540,7 +567,7 @@ export default function TestingIndex({
                                     ))}
                                 </select>
                             </Field>
-                        </div>
+                        </CaptureBlock>
                         <label className="flex items-center gap-2 text-sm">
                             <input
                                 type="checkbox"

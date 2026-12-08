@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/react';
 
 export const controlClass =
-    'border-input bg-background flex h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+    'flex h-9 w-full rounded-md border border-[#e4e0d6] bg-white px-3 text-sm text-[#1b2430] shadow-none outline-none focus-visible:border-[#0c2340] focus-visible:ring-[3px] focus-visible:ring-[#0c2340]/15';
 
 export function useCan(module: string): { view: boolean; write: boolean } {
     const ability = usePage().props.abilities[module];

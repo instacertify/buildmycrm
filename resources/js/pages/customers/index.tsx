@@ -5,7 +5,13 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { DataTable } from '@/components/meridian/data-table';
-import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
+import {
+    CaptureBlock,
+    Field,
+    Page,
+    Panel,
+    StatusPill,
+} from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -172,19 +178,29 @@ export default function CustomersIndex({
                             router.post('/customers', values),
                         )}
                     >
-                        <Field
-                            label="Legal name"
-                            error={form.formState.errors.legal_name?.message}
+                        <CaptureBlock
+                            tone="teal"
+                            title="Account"
+                            columns={false}
                         >
-                            <Input {...form.register('legal_name')} />
-                        </Field>
-                        <Field
-                            label="Brand"
-                            error={form.formState.errors.brand_name?.message}
-                        >
-                            <Input {...form.register('brand_name')} />
-                        </Field>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field
+                                label="Legal name"
+                                error={
+                                    form.formState.errors.legal_name?.message
+                                }
+                            >
+                                <Input {...form.register('legal_name')} />
+                            </Field>
+                            <Field
+                                label="Brand"
+                                error={
+                                    form.formState.errors.brand_name?.message
+                                }
+                            >
+                                <Input {...form.register('brand_name')} />
+                            </Field>
+                        </CaptureBlock>
+                        <CaptureBlock tone="orange" title="Commercial">
                             <Field label="GSTIN">
                                 <Input {...form.register('gstin')} />
                             </Field>
@@ -226,7 +242,7 @@ export default function CustomersIndex({
                                     ))}
                                 </select>
                             </Field>
-                        </div>
+                        </CaptureBlock>
                         <Button type="submit">Create and open the drive</Button>
                     </form>
                 </DialogContent>

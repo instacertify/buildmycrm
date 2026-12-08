@@ -86,7 +86,7 @@ export function Panel({
         <section
             style={style}
             className={cn(
-                'rounded-xl border bg-card shadow-[0_1px_0_rgba(16,24,40,0.04)]',
+                'rounded-xl border border-[#e4e0d6] bg-white shadow-[0_1px_2px_rgba(12,35,64,0.04)]',
                 className,
             )}
         >
@@ -151,6 +151,45 @@ export function Metric({
                 <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
             ) : null}
         </Panel>
+    );
+}
+
+const captureTones = {
+    blue: 'border-l-[#579bfc]',
+    green: 'border-l-[#00c875]',
+    orange: 'border-l-[#fdab3d]',
+    purple: 'border-l-[#a25ddc]',
+    red: 'border-l-[#e2445c]',
+    teal: 'border-l-[#00c2e0]',
+} as const;
+
+export function CaptureBlock({
+    tone,
+    title,
+    children,
+    columns = true,
+}: {
+    tone: keyof typeof captureTones;
+    title: string;
+    children: ReactNode;
+    columns?: boolean;
+}) {
+    return (
+        <section
+            className={cn(
+                'rounded-lg border border-l-4 border-[#e4e0d6] bg-white p-3',
+                captureTones[tone],
+            )}
+        >
+            <p className="mb-3 text-[11px] font-semibold tracking-[0.12em] text-[#676879] uppercase">
+                {title}
+            </p>
+            <div
+                className={columns ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}
+            >
+                {children}
+            </div>
+        </section>
     );
 }
 
