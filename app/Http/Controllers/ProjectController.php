@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\AuthorizesModules;
 use App\Models\Customer;
 use App\Models\Project;
+use App\Models\ProjectPart;
 use App\Models\ProjectTask;
 use App\Models\ProjectTimeEntry;
 use App\Models\Reminder;
@@ -17,6 +18,8 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -59,10 +62,23 @@ class ProjectController extends Controller
             'work_category_id' => ['nullable', 'exists:work_categories,id'],
             'start_date' => ['nullable', 'date'],
             'target_date' => ['nullable', 'date'],
+            'parts' => ['nullable', 'array'],
+            'parts.*' => ['string', Rule::in(array_keys(ProjectPart::kinds()))],
+            'other_title' => ['nullable', 'string', 'max:160'],
         ]);
 
+        $selected = array_values(array_unique(is_array($data['parts'] ?? null) ? $data['parts'] : []));
+
+        if (in_array('other', $selected, true) && trim((string) ($data['other_title'] ?? '')) === '') {
+            throw ValidationException::withMessages([
+                'other_title' => 'Name the other work on this project.',
+            ]);
+        }
+
+        unset($data['parts'], $data['other_title']);
         $data['code'] = Sequences::next('PRJ', Project::class, 'code');
         $project = Project::query()->create($data);
+        $this->openParts($project, $selected, trim((string) $request->input('other_title', '')));
         ActivityLogger::log((int) $project->customer_id, 'project', 'Project '.$project->code.' opened.', $project);
         $this->toast('Project opened.');
 
@@ -85,6 +101,8 @@ class ProjectController extends Controller
             'testOrders.standard:id,code',
             'testOrders.lab:id,name',
             'samples:id,project_id,code,description,status',
+            'certifications:id,project_id,code,scheme,product,stage',
+            'parts',
         ]);
         $entries = $project->timeEntries()->with('user:id,name')->orderByDesc('worked_on')->orderByDesc('id')->get();
         $hours = round((float) $entries->sum('hours'), 2);
@@ -216,6 +234,48 @@ class ProjectController extends Controller
         return back();
     }
 
+    public function storePart(Request $request, Project $project): RedirectResponse
+    {
+        $this->authorizeModule('projects', true);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(ProjectPart::kinds()))],
+            'title' => ['nullable', 'string', 'max:160'],
+        ]);
+        $kind = $data['kind'];
+
+        if ($kind !== 'other' && $project->parts()->where('kind', $kind)->exists()) {
+            $this->toast(ProjectPart::kinds()[$kind].' is already on this project.', 'warning');
+
+            return back();
+        }
+
+        if ($kind === 'other' && trim((string) ($data['title'] ?? '')) === '') {
+            throw ValidationException::withMessages([
+                'title' => 'Name the other work on this project.',
+            ]);
+        }
+
+        $this->openParts($project, [$kind], trim((string) ($data['title'] ?? '')));
+        $this->toast(ProjectPart::kinds()[$kind].' added to '.$project->code.'.');
+
+        return back();
+    }
+
+    public function updatePart(Request $request, ProjectPart $part): RedirectResponse
+    {
+        $this->authorizeModule('projects', true);
+        $data = $request->validate([
+            'status' => ['sometimes', Rule::in(['open', 'doing', 'done'])],
+            'title' => ['sometimes', 'string', 'max:160'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'due_on' => ['nullable', 'date'],
+        ]);
+        $part->update($data);
+        $this->toast('Project work updated.');
+
+        return back();
+    }
+
     public function updateTask(Request $request, ProjectTask $task): RedirectResponse
     {
         $this->authorizeModule('projects', true);
@@ -270,6 +330,35 @@ class ProjectController extends Controller
             'Renewal follow-up for '.$project->code.' flagged to '.$senior->name.'.',
             $project,
         );
+    }
+
+    /**
+     * @param  list<string>  $kinds
+     */
+    private function openParts(Project $project, array $kinds, string $otherTitle): void
+    {
+        $labels = ProjectPart::kinds();
+
+        foreach ($kinds as $kind) {
+            if (! array_key_exists($kind, $labels)) {
+                continue;
+            }
+
+            $project->parts()->create([
+                'kind' => $kind,
+                'title' => $kind === 'other' && $otherTitle !== '' ? $otherTitle : $labels[$kind],
+                'status' => 'open',
+            ]);
+        }
+
+        if (in_array('renewal', $kinds, true) && ! $project->requires_renewal) {
+            $due = $project->target_date ?? today()->addYear();
+            $project->update([
+                'requires_renewal' => true,
+                'renewal_months' => max(12, (int) $project->renewal_months),
+                'renewal_on' => $project->renewal_on ?? $due,
+            ]);
+        }
     }
 
     /**

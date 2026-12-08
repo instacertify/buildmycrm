@@ -96,6 +96,7 @@ class MeridianSeeder extends Seeder
             ['HRL', 'Himalaya Reliability', 'Mohali', 'TC-2290', 'Safety, LED and endurance', 'Harpreet Singh'],
             ['CEM', 'Coastal EMC Chamber', 'Chennai', 'TC-5518', 'EMC chambers and ESD', 'Lakshmi Narayan'],
             ['IPM', 'Indus Pack & Metrology', 'Ahmedabad', 'TC-9044', 'Packaging, toys and legal metrology checks', 'Rupal Shah'],
+            ['OHM', 'Ohm Lab', 'Noida', 'TC-3188', 'Toys, safety and mechanical tests', 'Mehul Ohm'],
         ];
 
         $labs = [];
@@ -192,6 +193,8 @@ class MeridianSeeder extends Seeder
             ['EN 301 893', 'WRF', 96000, 18, '5 GHz RLAN'],
             ['IEC 62321', 'DAL', 24000, 8, 'XRF screen, five materials'],
             ['IEC 62321', 'IPM', 27000, 9, 'XRF screen'],
+            ['IS 9873-1', 'OHM', 29000, 15, 'One toy sample'],
+            ['IS 9873-1', 'BTH', 31000, 10, 'One toy sample, faster slot'],
             ['IS 9873-1', 'IPM', 32000, 12, 'One toy sample'],
             ['IS 9873-1', 'HRL', 35000, 14, 'One toy sample'],
             ['LM-NET', 'IPM', 8500, 4, 'Three pack sizes'],

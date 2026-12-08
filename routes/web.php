@@ -65,6 +65,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
     Route::post('projects/{project}/tasks', [ProjectController::class, 'storeTask'])->name('projects.tasks.store');
     Route::post('projects/{project}/time', [ProjectController::class, 'storeTime'])->name('projects.time.store');
+    Route::post('projects/{project}/parts', [ProjectController::class, 'storePart'])->name('projects.parts.store');
+    Route::patch('project-parts/{part}', [ProjectController::class, 'updatePart'])->name('project-parts.update');
     Route::post('work-categories', [WorkCategoryController::class, 'store'])->name('work-categories.store');
     Route::patch('work-categories/{category}', [WorkCategoryController::class, 'update'])->name('work-categories.update');
     Route::patch('tasks/{task}', [ProjectController::class, 'updateTask'])->name('tasks.update');
@@ -79,6 +81,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('labs', [LabController::class, 'index'])->name('labs.index');
     Route::post('labs', [LabController::class, 'store'])->name('labs.store');
     Route::post('labs/prices', [LabController::class, 'storePrice'])->name('labs.prices.store');
+    Route::get('labs/standards/{standard}/download', [LabController::class, 'download'])->name('labs.standards.download');
+    Route::post('labs/standards/{standard}/file', [LabController::class, 'storeFile'])->name('labs.standards.file');
 
     Route::get('certifications', [CertificationController::class, 'index'])->name('certifications.index');
     Route::post('certifications', [CertificationController::class, 'store'])->name('certifications.store');

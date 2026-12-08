@@ -1775,4 +1775,162 @@ class MeridianOperationsTest extends TestCase
         $this->assertNull($project->renewal_owner_id);
         $this->assertNull(Reminder::query()->where('reminder_key', 'renewal-flag-'.$project->id)->first());
     }
+
+    public function test_the_dashboard_shows_the_share_of_leads_that_became_customers(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-441',
+            'legal_name' => 'Converted Buyer Private Limited',
+            'brand_name' => 'Converted Buyer',
+            'status' => 'active',
+        ]);
+
+        foreach (['won', 'new', 'lost', 'quoted'] as $stage) {
+            Lead::query()->create([
+                'company' => 'Lead '.$stage,
+                'contact_name' => 'Asha Rao',
+                'source' => 'inbound',
+                'stage' => $stage,
+                'estimated_value' => 1000,
+                'owner_id' => $director->id,
+                'customer_id' => $stage === 'won' ? $customer->id : null,
+            ]);
+        }
+
+        $this->actingAs($director)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rates.0.key', 'leads')
+                ->where('rates.0.part', 1)
+                ->where('rates.0.whole', 4)
+                ->where('rates.0.percent', 25)
+                ->has('rates', 8));
+    }
+
+    public function test_a_client_project_holds_testing_certification_renewal_amc_and_other_work(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-991',
+            'legal_name' => 'Paperkite Toys Private Limited',
+            'brand_name' => 'Paperkite',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($director)->post(route('projects.store'), [
+            'customer_id' => $customer->id,
+            'name' => 'Toys BIS engagement',
+            'summary' => 'The work we do for Paperkite',
+            'status' => 'active',
+            'priority' => 'high',
+            'health' => 'on_track',
+            'owner_id' => $director->id,
+            'parts' => ['testing', 'certification', 'renewal', 'amc', 'other'],
+            'other_title' => 'Factory visit',
+        ])->assertRedirect();
+
+        $project = Project::query()->where('name', 'Toys BIS engagement')->firstOrFail();
+        $this->assertTrue($project->requires_renewal);
+        $this->assertSame(
+            ['testing', 'certification', 'renewal', 'amc', 'other'],
+            $project->parts()->orderBy('id')->pluck('kind')->all(),
+        );
+        $this->assertSame('Factory visit', $project->parts()->where('kind', 'other')->value('title'));
+
+        $amc = $project->parts()->where('kind', 'amc')->firstOrFail();
+        $this->actingAs($director)->patch(route('project-parts.update', $amc), [
+            'status' => 'doing',
+            'notes' => 'Annual visit',
+            'due_on' => '2027-01-15',
+        ])->assertRedirect();
+        $amc->refresh();
+        $this->assertSame('doing', $amc->status);
+        $this->assertSame('Annual visit', $amc->notes);
+        $this->assertSame('2027-01-15', $amc->due_on?->toDateString());
+
+        $this->actingAs($director)->post(route('projects.store'), [
+            'customer_id' => $customer->id,
+            'name' => 'Missing other name',
+            'status' => 'active',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $director->id,
+            'parts' => ['other'],
+        ])->assertSessionHasErrors('other_title');
+    }
+
+    public function test_two_labs_can_share_a_standard_and_the_chosen_lab_is_assigned_to_the_customer(): void
+    {
+        Storage::fake('local');
+        $coordinator = User::factory()->create(['role' => 'lab_coordinator']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-987',
+            'legal_name' => 'Paperkite Toys Private Limited',
+            'brand_name' => 'Paperkite',
+            'status' => 'active',
+        ]);
+        $bharat = Lab::query()->create([
+            'name' => 'Bharat Test House',
+            'code' => 'BTH-9873',
+            'city' => 'Gurugram',
+            'active' => true,
+        ]);
+        $ohm = Lab::query()->create([
+            'name' => 'Ohm Lab',
+            'code' => 'OHM',
+            'city' => 'Noida',
+            'active' => true,
+        ]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 9873-1',
+            'title' => 'Safety of toys, mechanical and physical',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+            'summary' => 'Mechanical and physical safety of toys, part 1.',
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $ohm->id,
+            'standard_id' => $standard->id,
+            'price' => 29000,
+            'tat_days' => 15,
+            'accredited' => true,
+        ]);
+        LabPrice::query()->create([
+            'lab_id' => $bharat->id,
+            'standard_id' => $standard->id,
+            'price' => 31000,
+            'tat_days' => 10,
+            'accredited' => true,
+        ]);
+
+        $sheet = $this->actingAs($coordinator)->get(route('labs.standards.download', $standard));
+        $sheet->assertOk();
+        $this->assertStringStartsWith('%PDF', $sheet->getContent());
+
+        $this->actingAs($coordinator)->post(route('labs.standards.file', $standard), [
+            'file' => UploadedFile::fake()->create('is-9873-1.pdf', 12, 'application/pdf'),
+        ])->assertRedirect();
+        $standard->refresh();
+        $this->assertIsString($standard->file_path);
+        Storage::disk('local')->assertExists($standard->file_path);
+
+        $this->actingAs($coordinator)->post(route('testing.store'), [
+            'customer_id' => $customer->id,
+            'standard_id' => $standard->id,
+            'lab_id' => $bharat->id,
+            'status' => 'intake',
+            'sample_condition' => 'pending',
+            'quoted_price' => 31000,
+            'lab_cost' => 1,
+            'owner_id' => $coordinator->id,
+        ])->assertRedirect();
+
+        $order = TestOrder::query()->firstOrFail();
+        $this->assertSame($customer->id, $order->customer_id);
+        $this->assertSame($bharat->id, $order->lab_id);
+        $this->assertSame($standard->id, $order->standard_id);
+        $this->assertSame('31000.00', $order->lab_cost);
+        $this->assertNotNull($order->due_on);
+    }
 }

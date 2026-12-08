@@ -73,6 +73,21 @@ type Project = {
         description: string;
         status: string;
     }[];
+    certifications?: {
+        id: number;
+        code: string;
+        scheme: string;
+        product: string;
+        stage: string;
+    }[];
+    parts?: {
+        id: number;
+        kind: string;
+        title: string;
+        status: string;
+        notes: string | null;
+        due_on: string | null;
+    }[];
 };
 type WorkCategory = { id: number; name: string };
 type TimeEntry = {
@@ -128,6 +143,7 @@ export default function ProjectShow({
     const can = useCan('projects');
     const canFinance = useCan('finance');
     const canTesting = useCan('testing');
+    const canCerts = useCan('certifications');
     const [hours, setHours] = useState('');
     const [note, setNote] = useState('');
     const form = useForm({
@@ -184,7 +200,10 @@ export default function ProjectShow({
             <Page
                 eyebrow={`Project 360 · ${project.code}`}
                 title={project.name}
-                description={project.summary ?? ''}
+                description={
+                    project.summary ||
+                    'Testing, certification, renewal, AMC, and any other work for this client live on this project.'
+                }
                 actions={
                     <>
                         {project.customer ? (
@@ -203,6 +222,15 @@ export default function ProjectShow({
                                 >
                                     <FilePlus2 className="size-4" />
                                     New quotation
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {project.customer && canCerts.write ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link
+                                    href={`/certifications?new=1&customer=${project.customer.id}&project=${project.id}`}
+                                >
+                                    Certification
                                 </Link>
                             </Button>
                         ) : null}
@@ -253,6 +281,7 @@ export default function ProjectShow({
 
                 <div className="grid gap-4 lg:grid-cols-[1fr_310px]">
                     <div className="space-y-4">
+                        <ClientWork project={project} canWrite={can.write} />
                         <Panel className="overflow-hidden">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-[#f7fbfd] px-4 py-3">
                                 <div className="flex items-center gap-3">
@@ -803,6 +832,307 @@ export default function ProjectShow({
                 </div>
             </Page>
         </>
+    );
+}
+
+const workKinds = [
+    ['testing', 'Testing'],
+    ['certification', 'Certification'],
+    ['renewal', 'Renewal'],
+    ['amc', 'AMC'],
+    ['other', 'Other'],
+] as const;
+
+function ClientWork({
+    project,
+    canWrite,
+}: {
+    project: Project;
+    canWrite: boolean;
+}) {
+    const [kind, setKind] = useState<string>('testing');
+    const [title, setTitle] = useState('');
+    const parts = project.parts ?? [];
+    const customerId = project.customer?.id;
+    const visible = workKinds.filter(([key]) => {
+        if (parts.some((part) => part.kind === key)) return true;
+        if (key === 'testing') return (project.test_orders ?? []).length > 0;
+        if (key === 'certification')
+            return (project.certifications ?? []).length > 0;
+        if (key === 'renewal') return project.requires_renewal;
+
+        return false;
+    });
+
+    return (
+        <Panel className="p-4">
+            <h2 className="text-sm font-semibold">
+                Work for {project.customer?.brand_name ?? 'this client'}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+                Testing, certification, renewal, AMC, and any other work on this
+                engagement.
+            </p>
+            <div className="mt-3">
+                {visible.length === 0 ? (
+                    <p className="border-t py-3 text-sm text-muted-foreground">
+                        No work has been added to this project yet.
+                    </p>
+                ) : (
+                    visible.map(([key, label]) => {
+                        const part = parts.find((item) => item.kind === key);
+
+                        return (
+                            <section key={key} className="border-t py-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-sm font-semibold">
+                                        {label}
+                                    </p>
+                                    {part && canWrite ? (
+                                        <select
+                                            aria-label={`${label} status`}
+                                            className={`${controlClass} h-8 w-32`}
+                                            value={part.status}
+                                            onChange={(event) =>
+                                                router.patch(
+                                                    `/project-parts/${part.id}`,
+                                                    {
+                                                        status: event.target
+                                                            .value,
+                                                    },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                        >
+                                            <option value="open">Open</option>
+                                            <option value="doing">
+                                                In progress
+                                            </option>
+                                            <option value="done">Done</option>
+                                        </select>
+                                    ) : null}
+                                </div>
+                                {key === 'testing' ? (
+                                    <WorkLinks
+                                        empty="No test is assigned on this project yet."
+                                        action={
+                                            customerId
+                                                ? {
+                                                      href: `/testing?new=1&customer=${customerId}&project=${project.id}`,
+                                                      label: 'Assign a test',
+                                                  }
+                                                : null
+                                        }
+                                        rows={(project.test_orders ?? []).map(
+                                            (order) => ({
+                                                key: order.id,
+                                                href: '/testing',
+                                                title: `${order.code}${order.standard?.code ? ` · ${order.standard.code}` : ''}`,
+                                                meta: order.lab?.name ?? '',
+                                            }),
+                                        )}
+                                    />
+                                ) : null}
+                                {key === 'certification' ? (
+                                    <WorkLinks
+                                        empty="No certification file is on this project yet."
+                                        action={
+                                            customerId
+                                                ? {
+                                                      href: `/certifications?new=1&customer=${customerId}&project=${project.id}`,
+                                                      label: 'Open a certification',
+                                                  }
+                                                : null
+                                        }
+                                        rows={(
+                                            project.certifications ?? []
+                                        ).map((file) => ({
+                                            key: file.id,
+                                            href: `/certifications/${file.id}`,
+                                            title: file.product,
+                                            meta: `${file.code} · ${file.scheme}`,
+                                        }))}
+                                    />
+                                ) : null}
+                                {key === 'renewal' ? (
+                                    <p className="mt-2 text-sm text-muted-foreground">
+                                        {project.requires_renewal &&
+                                        project.renewal_on
+                                            ? `Renewal is due ${formatDate(project.renewal_on)}.`
+                                            : 'Set the renewal date when this project is delivered.'}
+                                    </p>
+                                ) : null}
+                                {key === 'amc' && part ? (
+                                    <PartNotes
+                                        part={part}
+                                        canWrite={canWrite}
+                                    />
+                                ) : null}
+                                {key === 'other'
+                                    ? parts
+                                          .filter(
+                                              (item) => item.kind === 'other',
+                                          )
+                                          .map((item) => (
+                                              <div
+                                                  key={item.id}
+                                                  className="mt-2"
+                                              >
+                                                  <p className="text-sm">
+                                                      {item.title}
+                                                  </p>
+                                                  <PartNotes
+                                                      part={item}
+                                                      canWrite={canWrite}
+                                                  />
+                                              </div>
+                                          ))
+                                    : null}
+                            </section>
+                        );
+                    })
+                )}
+            </div>
+            {canWrite ? (
+                <form
+                    className="mt-3 grid gap-2 border-t pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        router.post(
+                            `/projects/${project.id}/parts`,
+                            {
+                                kind,
+                                title: kind === 'other' ? title : null,
+                            },
+                            {
+                                preserveScroll: true,
+                                onSuccess: () => setTitle(''),
+                            },
+                        );
+                    }}
+                >
+                    <label className="grid gap-1 text-sm">
+                        Add work
+                        <select
+                            className={controlClass}
+                            value={kind}
+                            onChange={(event) => setKind(event.target.value)}
+                        >
+                            {workKinds.map(([key, label]) => (
+                                <option key={key} value={key}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    {kind === 'other' ? (
+                        <label className="grid gap-1 text-sm">
+                            Name
+                            <Input
+                                value={title}
+                                aria-label="Name of the other work"
+                                onChange={(event) =>
+                                    setTitle(event.target.value)
+                                }
+                            />
+                        </label>
+                    ) : (
+                        <span />
+                    )}
+                    <div className="flex items-end">
+                        <Button type="submit">Add</Button>
+                    </div>
+                </form>
+            ) : null}
+        </Panel>
+    );
+}
+
+function WorkLinks({
+    rows,
+    empty,
+    action,
+}: {
+    rows: { key: number; href: string; title: string; meta: string }[];
+    empty: string;
+    action: { href: string; label: string } | null;
+}) {
+    return (
+        <div className="mt-2">
+            {rows.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{empty}</p>
+            ) : (
+                rows.map((row) => (
+                    <Link
+                        key={row.key}
+                        href={row.href}
+                        className="grid gap-1 py-1.5 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline"
+                    >
+                        <span className="min-w-0 truncate font-medium">
+                            {row.title}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                            {row.meta}
+                        </span>
+                    </Link>
+                ))
+            )}
+            {action ? (
+                <Link
+                    href={action.href}
+                    className="mt-1 inline-block text-sm font-medium text-[#225175] hover:underline"
+                >
+                    {action.label}
+                </Link>
+            ) : null}
+        </div>
+    );
+}
+
+function PartNotes({
+    part,
+    canWrite,
+}: {
+    part: NonNullable<Project['parts']>[number];
+    canWrite: boolean;
+}) {
+    const [notes, setNotes] = useState(part.notes ?? '');
+
+    return (
+        <div className="mt-2 grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)]">
+            <label className="grid gap-1 text-xs">
+                Due
+                <Input
+                    type="date"
+                    defaultValue={part.due_on ?? ''}
+                    disabled={!canWrite}
+                    aria-label={`${part.title} due date`}
+                    onBlur={(event) =>
+                        router.patch(
+                            `/project-parts/${part.id}`,
+                            { due_on: event.target.value || null },
+                            { preserveScroll: true },
+                        )
+                    }
+                />
+            </label>
+            <label className="grid gap-1 text-xs">
+                Note
+                <Input
+                    value={notes}
+                    disabled={!canWrite}
+                    aria-label={`${part.title} note`}
+                    onChange={(event) => setNotes(event.target.value)}
+                    onBlur={() =>
+                        router.patch(
+                            `/project-parts/${part.id}`,
+                            { notes },
+                            { preserveScroll: true },
+                        )
+                    }
+                />
+            </label>
+        </div>
     );
 }
 

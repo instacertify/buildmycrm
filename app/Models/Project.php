@@ -120,6 +120,22 @@ class Project extends Model
     }
 
     /**
+     * @return HasMany<Certification, $this>
+     */
+    public function certifications(): HasMany
+    {
+        return $this->hasMany(Certification::class);
+    }
+
+    /**
+     * @return HasMany<ProjectPart, $this>
+     */
+    public function parts(): HasMany
+    {
+        return $this->hasMany(ProjectPart::class);
+    }
+
+    /**
      * @return HasMany<Sample, $this>
      */
     public function samples(): HasMany
