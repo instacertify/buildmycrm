@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -66,5 +67,13 @@ class Sample extends Model
     public function lab(): BelongsTo
     {
         return $this->belongsTo(Lab::class);
+    }
+
+    /**
+     * @return HasMany<SampleMovement, $this>
+     */
+    public function movements(): HasMany
+    {
+        return $this->hasMany(SampleMovement::class)->latest();
     }
 }

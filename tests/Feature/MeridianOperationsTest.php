@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\Certification;
 use App\Models\Customer;
 use App\Models\DocumentRequest;
@@ -16,6 +17,8 @@ use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\QuotationTemplate;
 use App\Models\Reminder;
+use App\Models\Sample;
+use App\Models\SampleMovement;
 use App\Models\Standard;
 use App\Models\TestOrder;
 use App\Models\User;
@@ -1108,5 +1111,84 @@ class MeridianOperationsTest extends TestCase
         $this->actingAs($director)
             ->patch(route('quotations.status', $quotation), ['status' => 'draft'])
             ->assertSessionHasErrors('status');
+    }
+
+    public function test_sample_movement_and_customer_document_are_recorded_on_the_account(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-410',
+            'legal_name' => 'Ledger Labs Private Limited',
+            'brand_name' => 'Ledger Labs',
+            'status' => 'active',
+            'owner_id' => $director->id,
+        ]);
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => 'Ledger Labs',
+            'contact_name' => 'Meera',
+            'email' => 'meera@ledger.test',
+            'phone' => '9810012345',
+            'source' => 'website',
+            'stage' => 'contacted',
+            'estimated_value' => 25000,
+            'owner_id' => $director->id,
+            'request_category' => 'Certification',
+            'project_type' => 'BIS CRS',
+            'whatsapp' => '9810012345',
+        ])->assertRedirect();
+
+        $lead = Lead::query()->where('company', 'Ledger Labs')->firstOrFail();
+        $this->assertSame('contacted', $lead->stage);
+        $this->assertSame('BIS CRS', $lead->project_type);
+        $this->assertSame('Certification', $lead->request_category);
+
+        $this->actingAs($director)->post(route('samples.store'), [
+            'customer_id' => $customer->id,
+            'description' => 'Two sealed adaptors',
+            'status' => 'awaited',
+            'condition' => 'pending',
+            'quantity' => 2,
+        ])->assertRedirect();
+
+        $sample = Sample::query()->firstOrFail();
+        $this->assertSame(1, $sample->movements()->count());
+
+        $this->actingAs($director)->patch(route('samples.update', $sample), [
+            'status' => 'at_lab',
+            'condition' => 'pending',
+            'location' => 'Partner laboratory',
+        ])->assertRedirect();
+
+        $sample->refresh();
+        $this->assertSame('at_lab', $sample->status);
+        $this->assertSame(2, SampleMovement::query()->where('sample_id', $sample->id)->count());
+        $this->assertTrue(
+            Activity::query()->where('customer_id', $customer->id)->where('body', 'like', '%is now%')->exists(),
+        );
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $customer->id,
+            'title' => 'BIS CRS papers',
+            'items' => ['GST certificate', 'Product photos'],
+        ])->assertRedirect();
+
+        $item = DocumentRequestItem::query()->where('name', 'GST certificate')->firstOrFail();
+        $this->actingAs($director)->patch(route('documents.items.update', $item), [
+            'received' => true,
+        ])->assertRedirect();
+
+        $item->refresh();
+        $this->assertTrue($item->received);
+        $this->assertTrue(
+            Activity::query()->where('customer_id', $customer->id)->where('body', 'like', '%GST certificate%')->exists(),
+        );
+
+        $this->actingAs($director)->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('customers/show')
+                ->has('customer.samples', 1)
+                ->has('customer.document_requests.0.items', 2));
     }
 }

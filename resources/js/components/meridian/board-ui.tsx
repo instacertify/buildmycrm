@@ -1,4 +1,5 @@
-import { Check, ChevronDown, ChevronRight } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import {
     DropdownMenu,
@@ -24,6 +25,13 @@ const palette: Record<string, StatusColor> = {
         softBg: 'bg-[#e3f4fc]',
         softText: 'text-[#006b99]',
         hex: '#0086c0',
+    },
+    contacted: {
+        bg: 'bg-[#00c2e0]',
+        text: 'text-[#0d2538]',
+        softBg: 'bg-[#e6f9fc]',
+        softText: 'text-[#007a8a]',
+        hex: '#00c2e0',
     },
     qualified: {
         bg: 'bg-[#579bfc]',
@@ -792,6 +800,187 @@ export function ProgressBar({
             <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                 {done}/{total}
             </span>
+        </div>
+    );
+}
+
+export type CalendarEntry = {
+    id: string;
+    date: string;
+    title: string;
+    meta?: string;
+    href?: string;
+    tone?: string;
+};
+
+function localIso(date: Date): string {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+
+    return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function MonthGrid({
+    entries,
+    onDay,
+}: {
+    entries: CalendarEntry[];
+    onDay?: (iso: string) => void;
+}) {
+    const [cursor, setCursor] = useState(() => {
+        const now = new Date();
+
+        return new Date(now.getFullYear(), now.getMonth(), 1);
+    });
+    const today = localIso(new Date());
+    const label = cursor.toLocaleDateString('en-IN', {
+        month: 'long',
+        year: 'numeric',
+    });
+    const gridStart = new Date(cursor);
+    const leadDays = (gridStart.getDay() + 6) % 7;
+    gridStart.setDate(1 - leadDays);
+    const days = Array.from({ length: 42 }, (_, index) => {
+        const day = new Date(gridStart);
+        day.setDate(gridStart.getDate() + index);
+
+        return day;
+    });
+
+    return (
+        <div className="overflow-hidden rounded-xl border bg-white">
+            <div className="flex items-center justify-between border-b px-3 py-2">
+                <button
+                    type="button"
+                    className="rounded-md p-1.5 hover:bg-muted"
+                    onClick={() =>
+                        setCursor(
+                            new Date(
+                                cursor.getFullYear(),
+                                cursor.getMonth() - 1,
+                                1,
+                            ),
+                        )
+                    }
+                    aria-label="Previous month"
+                >
+                    <ChevronLeft className="size-4" />
+                </button>
+                <p className="text-sm font-semibold">{label}</p>
+                <button
+                    type="button"
+                    className="rounded-md p-1.5 hover:bg-muted"
+                    onClick={() =>
+                        setCursor(
+                            new Date(
+                                cursor.getFullYear(),
+                                cursor.getMonth() + 1,
+                                1,
+                            ),
+                        )
+                    }
+                    aria-label="Next month"
+                >
+                    <ChevronRight className="size-4" />
+                </button>
+            </div>
+            <div className="grid grid-cols-7 border-b bg-[#f7fbfd] text-center text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(
+                    (day) => (
+                        <div key={day} className="px-1 py-2">
+                            {day}
+                        </div>
+                    ),
+                )}
+            </div>
+            <div className="grid grid-cols-7">
+                {days.map((day) => {
+                    const iso = localIso(day);
+                    const inMonth = day.getMonth() === cursor.getMonth();
+                    const dayEntries = entries.filter(
+                        (entry) => entry.date.slice(0, 10) === iso,
+                    );
+
+                    return (
+                        <div
+                            key={iso}
+                            className={cn(
+                                'min-h-24 border-r border-b p-1.5 last:border-r-0',
+                                inMonth ? 'bg-white' : 'bg-[#f4f7f8]',
+                                iso === today
+                                    ? 'ring-1 ring-[#ef6a24] ring-inset'
+                                    : '',
+                            )}
+                        >
+                            <div className="mb-1 flex items-center justify-between">
+                                <span
+                                    className={cn(
+                                        'text-[11px] font-semibold',
+                                        inMonth
+                                            ? 'text-foreground'
+                                            : 'text-muted-foreground',
+                                    )}
+                                >
+                                    {day.getDate()}
+                                </span>
+                                {onDay ? (
+                                    <button
+                                        type="button"
+                                        className="rounded px-1 text-[10px] font-semibold text-[#225175] hover:bg-[#eef7fb]"
+                                        onClick={() => onDay(iso)}
+                                    >
+                                        +
+                                    </button>
+                                ) : null}
+                            </div>
+                            <div className="space-y-1">
+                                {dayEntries.slice(0, 3).map((entry) => {
+                                    const tone = statusColor(entry.tone);
+                                    const body = (
+                                        <>
+                                            <span className="block truncate font-medium">
+                                                {entry.title}
+                                            </span>
+                                            {entry.meta ? (
+                                                <span className="block truncate text-[10px] opacity-80">
+                                                    {entry.meta}
+                                                </span>
+                                            ) : null}
+                                        </>
+                                    );
+                                    const className = cn(
+                                        'block rounded px-1 py-0.5 text-[10px] leading-tight',
+                                        tone.softBg,
+                                        tone.softText,
+                                    );
+
+                                    return entry.href ? (
+                                        <Link
+                                            key={entry.id}
+                                            href={entry.href}
+                                            className={className}
+                                        >
+                                            {body}
+                                        </Link>
+                                    ) : (
+                                        <div
+                                            key={entry.id}
+                                            className={className}
+                                        >
+                                            {body}
+                                        </div>
+                                    );
+                                })}
+                                {dayEntries.length > 3 ? (
+                                    <p className="text-[10px] text-muted-foreground">
+                                        +{dayEntries.length - 3} more
+                                    </p>
+                                ) : null}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
         </div>
     );
 }

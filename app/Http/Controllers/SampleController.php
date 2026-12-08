@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Lab;
 use App\Models\Project;
 use App\Models\Sample;
+use App\Models\User;
 use App\Support\ActivityLogger;
 use App\Support\Catalog;
 use App\Support\Sequences;
@@ -25,7 +26,12 @@ class SampleController extends Controller
 
         return Inertia::render('samples/index', [
             'samples' => Sample::query()
-                ->with(['customer:id,brand_name', 'project:id,code,name', 'lab:id,name,city'])
+                ->with([
+                    'customer:id,brand_name',
+                    'project:id,code,name',
+                    'lab:id,name,city',
+                    'movements.user:id,name',
+                ])
                 ->latest()
                 ->get(),
             'customers' => Customer::query()->orderBy('brand_name')->get(['id', 'brand_name']),
@@ -36,7 +42,7 @@ class SampleController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $this->authorizeModule('testing', true);
+        $user = $this->authorizeModule('testing', true);
         $data = $request->validate([
             'customer_id' => ['required', 'exists:customers,id'],
             'project_id' => ['nullable', 'exists:projects,id'],
@@ -55,6 +61,7 @@ class SampleController extends Controller
         $data['project_id'] = $data['project_id'] ?? null;
         $data['lab_id'] = $data['lab_id'] ?? null;
         $sample = Sample::query()->create($data);
+        $this->movement($sample, $user, 'Sample logged.');
         ActivityLogger::log((int) $sample->customer_id, 'testing', $sample->code.' opened for '.$sample->description.'.', $sample);
         $this->toast('Sample logged.');
 
@@ -63,7 +70,7 @@ class SampleController extends Controller
 
     public function update(Request $request, Sample $sample): RedirectResponse
     {
-        $this->authorizeModule('testing', true);
+        $user = $this->authorizeModule('testing', true);
         $data = $request->validate([
             'status' => ['required', Catalog::in('sample_statuses')],
             'condition' => ['required', Catalog::in('sample_conditions')],
@@ -74,9 +81,27 @@ class SampleController extends Controller
             'dispatch_on' => ['nullable', 'date'],
             'expected_on' => ['nullable', 'date'],
         ]);
+        $before = $sample->status;
         $sample->update($data);
+
+        if ($before !== $sample->status) {
+            $label = Catalog::map('sample_statuses')[$sample->status] ?? $sample->status;
+            $this->movement($sample, $user, 'Moved to '.$label.'.');
+            ActivityLogger::log((int) $sample->customer_id, 'testing', $sample->code.' is now '.$label.'.', $sample);
+        }
+
         $this->toast('Sample updated.');
 
         return back();
+    }
+
+    private function movement(Sample $sample, User $user, string $note): void
+    {
+        $sample->movements()->create([
+            'user_id' => $user->id,
+            'status' => $sample->status,
+            'location' => $sample->location,
+            'note' => $note,
+        ]);
     }
 }

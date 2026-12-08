@@ -1,8 +1,12 @@
-import { Head, router, usePage } from '@inertiajs/react';
-import { type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
-import { StatusCell } from '@/components/meridian/board-ui';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { type FormEvent, useState } from 'react';
+import {
+    MonthGrid,
+    StatusCell,
+    statusColor,
+} from '@/components/meridian/board-ui';
 import { Field, Page, Panel } from '@/components/meridian/ui';
+import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, useCan } from '@/lib/crm';
 
 type Sample = {
@@ -16,9 +20,17 @@ type Sample = {
     expected_on: string | null;
     courier: string | null;
     awb: string | null;
-    customer?: { brand_name: string } | null;
+    customer?: { id: number; brand_name: string } | null;
     project?: { code: string } | null;
     lab?: { name: string; city: string } | null;
+    movements?: {
+        id: number;
+        status: string;
+        note: string | null;
+        location: string | null;
+        created_at: string;
+        user?: { name: string } | null;
+    }[];
 };
 
 export default function SamplesIndex({
@@ -40,6 +52,28 @@ export default function SamplesIndex({
             : new URLSearchParams();
     const initialCustomer = params.get('customer') ?? '';
     const initialProject = params.get('project') ?? '';
+    const [mode, setMode] = useState<'board' | 'calendar' | 'table'>('board');
+    const [focusCustomer, setFocusCustomer] = useState(initialCustomer);
+    const visible = samples.filter(
+        (sample) =>
+            focusCustomer === '' ||
+            String(sample.customer?.id ?? '') === focusCustomer,
+    );
+
+    function saveStatus(sample: Sample, status: string) {
+        router.patch(
+            `/samples/${sample.id}`,
+            {
+                status,
+                condition: sample.condition,
+                location: sample.location,
+                courier: sample.courier,
+                awb: sample.awb,
+                expected_on: sample.expected_on?.slice(0, 10) ?? null,
+            },
+            { preserveScroll: true },
+        );
+    }
 
     function create(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -66,104 +100,265 @@ export default function SamplesIndex({
             <Page
                 eyebrow="Laboratory"
                 title="Sample desk"
-                description="Where each customer's sample is: awaited, in the office, with the courier, or at the partner laboratory."
+                description="Follow each sample from the customer to the office, the courier, and the partner laboratory. The calendar is the date it is expected."
+                actions={
+                    <div className="flex rounded-lg border bg-card p-0.5">
+                        {(
+                            [
+                                ['board', 'Kanban'],
+                                ['calendar', 'Calendar'],
+                                ['table', 'Table'],
+                            ] as const
+                        ).map(([key, label]) => (
+                            <Button
+                                key={key}
+                                type="button"
+                                size="sm"
+                                variant={mode === key ? 'default' : 'ghost'}
+                                onClick={() => setMode(key)}
+                            >
+                                {label}
+                            </Button>
+                        ))}
+                    </div>
+                }
             >
-                <Panel className="overflow-hidden">
-                    <table className="w-full text-sm">
-                        <thead className="border-b text-left text-xs text-muted-foreground">
-                            <tr>
-                                <th className="px-4 py-2 font-medium">
-                                    Sample
-                                </th>
-                                <th className="px-4 py-2 font-medium">
-                                    Customer
-                                </th>
-                                <th className="px-4 py-2 font-medium">Where</th>
-                                <th className="px-4 py-2 font-medium">
-                                    Expected
-                                </th>
-                                <th className="px-4 py-2 font-medium">
-                                    Status
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {samples.map((sample) => (
-                                <tr
-                                    key={sample.id}
-                                    className="border-b last:border-0"
-                                >
-                                    <td className="px-4 py-3">
-                                        <p className="font-medium">
-                                            {sample.code}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {sample.description}
-                                            {sample.project
-                                                ? ` · ${sample.project.code}`
-                                                : ''}
-                                        </p>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {sample.customer?.brand_name ?? '—'}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {sample.lab
-                                            ? `${sample.lab.name}, ${sample.lab.city}`
-                                            : (sample.location ?? '—')}
-                                        {sample.awb ? (
-                                            <span className="block text-xs text-muted-foreground">
-                                                {sample.courier} {sample.awb}
-                                            </span>
-                                        ) : null}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {formatDate(sample.expected_on)}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <StatusCell
-                                            value={sample.status}
-                                            options={
-                                                catalog.sample_statuses ?? {}
-                                            }
-                                            disabled={!can.write}
-                                            onChange={(nextStatus) =>
-                                                router.patch(
-                                                    `/samples/${sample.id}`,
-                                                    {
-                                                        status: nextStatus,
-                                                        condition:
-                                                            sample.condition,
-                                                        location:
-                                                            sample.location,
-                                                        courier: sample.courier,
-                                                        awb: sample.awb,
-                                                        expected_on:
-                                                            sample.expected_on?.slice(
-                                                                0,
-                                                                10,
-                                                            ) ?? null,
-                                                    },
-                                                    { preserveScroll: true },
-                                                )
-                                            }
-                                        />
-                                    </td>
-                                </tr>
-                            ))}
-                            {samples.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={5}
-                                        className="px-4 py-8 text-sm text-muted-foreground"
+                {focusCustomer ? (
+                    <button
+                        type="button"
+                        className="w-fit rounded-full bg-[#fff0e7] px-3 py-1 text-xs font-semibold text-[#bf4a0f]"
+                        onClick={() => setFocusCustomer('')}
+                    >
+                        This customer only ×
+                    </button>
+                ) : null}
+                {mode === 'calendar' ? (
+                    <MonthGrid
+                        entries={visible
+                            .filter((sample) => sample.expected_on)
+                            .map((sample) => ({
+                                id: String(sample.id),
+                                date: sample.expected_on ?? '',
+                                title: sample.code,
+                                meta: sample.customer?.brand_name,
+                                href: sample.customer
+                                    ? `/customers/${sample.customer.id}`
+                                    : '/samples',
+                                tone: sample.status,
+                            }))}
+                    />
+                ) : mode === 'board' ? (
+                    <div className="flex gap-3 overflow-x-auto pb-2">
+                        {Object.entries(catalog.sample_statuses ?? {}).map(
+                            ([status, label]) => {
+                                const rows = visible.filter(
+                                    (sample) => sample.status === status,
+                                );
+                                const tone = statusColor(status);
+
+                                return (
+                                    <div
+                                        key={status}
+                                        className="flex w-72 shrink-0 flex-col rounded-xl border bg-white/70"
                                     >
-                                        No samples logged yet.
-                                    </td>
+                                        <div
+                                            className={`flex items-center justify-between rounded-t-xl px-3 py-2.5 ${tone.bg} ${tone.text}`}
+                                        >
+                                            <span className="text-xs font-bold tracking-wide uppercase">
+                                                {label}
+                                            </span>
+                                            <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] font-semibold">
+                                                {rows.length}
+                                            </span>
+                                        </div>
+                                        <div className="space-y-2 p-2.5">
+                                            {rows.map((sample) => (
+                                                <Panel
+                                                    key={sample.id}
+                                                    className="p-3"
+                                                    style={{
+                                                        borderLeftWidth: '3px',
+                                                        borderLeftColor:
+                                                            tone.hex,
+                                                    }}
+                                                >
+                                                    <p className="font-mono text-[11px] text-muted-foreground">
+                                                        {sample.code}
+                                                    </p>
+                                                    <p className="text-sm font-medium">
+                                                        {sample.description}
+                                                    </p>
+                                                    {sample.customer ? (
+                                                        <Link
+                                                            href={`/customers/${sample.customer.id}`}
+                                                            className="text-xs text-[#225175] hover:underline"
+                                                        >
+                                                            {
+                                                                sample.customer
+                                                                    .brand_name
+                                                            }
+                                                        </Link>
+                                                    ) : null}
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        {sample.lab
+                                                            ? sample.lab.name
+                                                            : (sample.location ??
+                                                              'Location not set')}
+                                                        {sample.expected_on
+                                                            ? ` · ${formatDate(sample.expected_on)}`
+                                                            : ''}
+                                                    </p>
+                                                    <div className="mt-2">
+                                                        <StatusCell
+                                                            value={
+                                                                sample.status
+                                                            }
+                                                            options={
+                                                                catalog.sample_statuses ??
+                                                                {}
+                                                            }
+                                                            disabled={
+                                                                !can.write
+                                                            }
+                                                            onChange={(next) =>
+                                                                saveStatus(
+                                                                    sample,
+                                                                    next,
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
+                                                </Panel>
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            },
+                        )}
+                    </div>
+                ) : (
+                    <Panel className="overflow-hidden">
+                        <table className="w-full text-sm">
+                            <thead className="border-b text-left text-xs text-muted-foreground">
+                                <tr>
+                                    <th className="px-4 py-2 font-medium">
+                                        Sample
+                                    </th>
+                                    <th className="px-4 py-2 font-medium">
+                                        Customer
+                                    </th>
+                                    <th className="px-4 py-2 font-medium">
+                                        Where
+                                    </th>
+                                    <th className="px-4 py-2 font-medium">
+                                        Expected
+                                    </th>
+                                    <th className="px-4 py-2 font-medium">
+                                        Status
+                                    </th>
                                 </tr>
-                            ) : null}
-                        </tbody>
-                    </table>
-                </Panel>
+                            </thead>
+                            <tbody>
+                                {visible.map((sample) => (
+                                    <tr
+                                        key={sample.id}
+                                        className="border-b last:border-0"
+                                    >
+                                        <td className="px-4 py-3">
+                                            <p className="font-medium">
+                                                {sample.code}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {sample.description}
+                                                {sample.project
+                                                    ? ` · ${sample.project.code}`
+                                                    : ''}
+                                            </p>
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            {sample.customer ? (
+                                                <Link
+                                                    href={`/customers/${sample.customer.id}`}
+                                                    className="text-[#225175] hover:underline"
+                                                >
+                                                    {sample.customer.brand_name}
+                                                </Link>
+                                            ) : (
+                                                '—'
+                                            )}
+                                            {sample.movements?.[0] ? (
+                                                <span className="block text-xs text-muted-foreground">
+                                                    {sample.movements[0].note}{' '}
+                                                    {formatDate(
+                                                        sample.movements[0]
+                                                            .created_at,
+                                                    )}
+                                                </span>
+                                            ) : null}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            {sample.lab
+                                                ? `${sample.lab.name}, ${sample.lab.city}`
+                                                : (sample.location ?? '—')}
+                                            {sample.awb ? (
+                                                <span className="block text-xs text-muted-foreground">
+                                                    {sample.courier}{' '}
+                                                    {sample.awb}
+                                                </span>
+                                            ) : null}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            {formatDate(sample.expected_on)}
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <StatusCell
+                                                value={sample.status}
+                                                options={
+                                                    catalog.sample_statuses ??
+                                                    {}
+                                                }
+                                                disabled={!can.write}
+                                                onChange={(nextStatus) =>
+                                                    router.patch(
+                                                        `/samples/${sample.id}`,
+                                                        {
+                                                            status: nextStatus,
+                                                            condition:
+                                                                sample.condition,
+                                                            location:
+                                                                sample.location,
+                                                            courier:
+                                                                sample.courier,
+                                                            awb: sample.awb,
+                                                            expected_on:
+                                                                sample.expected_on?.slice(
+                                                                    0,
+                                                                    10,
+                                                                ) ?? null,
+                                                        },
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    )
+                                                }
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+                                {visible.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={5}
+                                            className="px-4 py-8 text-sm text-muted-foreground"
+                                        >
+                                            No samples logged yet.
+                                        </td>
+                                    </tr>
+                                ) : null}
+                            </tbody>
+                        </table>
+                    </Panel>
+                )}
 
                 {can.write ? (
                     <Panel className="p-4">
