@@ -1050,7 +1050,7 @@ export default function QuotePage({
                                     return (
                                         <Panel
                                             key={field.id}
-                                            className="grid gap-2.5 border-l-4 p-3.5 md:grid-cols-6"
+                                            className="grid gap-2.5 border-l-4 p-3.5 sm:grid-cols-2 lg:grid-cols-6"
                                             style={{
                                                 borderLeftColor: isGovt
                                                     ? '#fdab3d'
@@ -1059,7 +1059,7 @@ export default function QuotePage({
                                                       : '#225175',
                                             }}
                                         >
-                                            <div className="md:col-span-3">
+                                            <div className="sm:col-span-2 lg:col-span-3">
                                                 <Field
                                                     label="Description / Particular"
                                                     error={
@@ -1076,7 +1076,7 @@ export default function QuotePage({
                                                     />
                                                 </Field>
                                             </div>
-                                            <div className="md:col-span-3">
+                                            <div className="sm:col-span-2 lg:col-span-3">
                                                 <Field label="Fee destination">
                                                     <select
                                                         className={controlClass}
@@ -1097,7 +1097,7 @@ export default function QuotePage({
                                                     </select>
                                                 </Field>
                                             </div>
-                                            <div className="md:col-span-2">
+                                            <div className="lg:col-span-2">
                                                 <Field label="Standard (Price book)">
                                                     <select
                                                         className={controlClass}
@@ -1178,7 +1178,7 @@ export default function QuotePage({
                                                     </select>
                                                 </Field>
                                             </div>
-                                            <div className="md:col-span-2">
+                                            <div className="lg:col-span-2">
                                                 <Field label="Laboratory">
                                                     <select
                                                         className={controlClass}
@@ -1256,7 +1256,7 @@ export default function QuotePage({
                                                     )}
                                                 />
                                             </Field>
-                                            <div className="flex items-center justify-between md:col-span-6">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 lg:col-span-6">
                                                 <span className="text-xs text-muted-foreground">
                                                     Line total:{' '}
                                                     <strong className="font-mono text-foreground">
@@ -1470,7 +1470,7 @@ export default function QuotePage({
                         </div>
                     </fieldset>
 
-                    <div className="xl:sticky xl:top-20">
+                    <div className="min-w-0 xl:sticky xl:top-20">
                         <p className="mb-2 text-[11px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
                             Running letterhead preview
                         </p>

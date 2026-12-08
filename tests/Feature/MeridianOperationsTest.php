@@ -1703,4 +1703,20 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('INV-SYNC', $invoice->number);
         $this->assertSame('5000.00', $invoice->total);
     }
+
+    public function test_search_results_stay_on_this_desk(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-880',
+            'legal_name' => 'Harbour Alignment Private Limited',
+            'brand_name' => 'Harbour Alignment',
+            'status' => 'active',
+        ]);
+
+        $response = $this->actingAs($director)->getJson('/search?q=Harbour+Alignment')->assertOk();
+        $href = $response->json('results.0.href');
+
+        $this->assertSame('/customers/'.$customer->id, $href);
+    }
 }

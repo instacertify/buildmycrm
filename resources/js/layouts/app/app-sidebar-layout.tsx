@@ -11,8 +11,18 @@ export default function AppSidebarLayout({
 }: AppLayoutProps) {
     return (
         <AppShell variant="sidebar">
+            <a
+                href="#desk-main"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-[#225175] focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+            >
+                Skip to content
+            </a>
             <AppSidebar />
-            <AppContent variant="sidebar" className="min-w-0 overflow-x-clip">
+            <AppContent
+                id="desk-main"
+                variant="sidebar"
+                className="min-w-0 overflow-x-clip"
+            >
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 <ExchangePrompt />
                 {children}

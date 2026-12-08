@@ -13,7 +13,13 @@ import {
     statusColor,
 } from '@/components/meridian/board-ui';
 import { DataTable } from '@/components/meridian/data-table';
-import { Field, Metric, Page, Panel } from '@/components/meridian/ui';
+import {
+    Field,
+    Metric,
+    Page,
+    Panel,
+    Segmented,
+} from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -357,27 +363,18 @@ export default function LeadsIndex({
                 description="Work the open book, the follow-up calendar, and the service library. Move a deal from the kanban or open a quotation from the lead."
                 actions={
                     <>
-                        <div className="flex flex-wrap rounded-lg border bg-card p-0.5">
-                            {(
-                                [
-                                    ['board', 'Kanban'],
-                                    ['calendar', 'Calendar'],
-                                    ['library', 'Library'],
-                                    ['groups', 'Color board'],
-                                    ['table', 'Table'],
-                                ] as const
-                            ).map(([key, label]) => (
-                                <Button
-                                    key={key}
-                                    type="button"
-                                    size="sm"
-                                    variant={mode === key ? 'default' : 'ghost'}
-                                    onClick={() => setMode(key)}
-                                >
-                                    {label}
-                                </Button>
-                            ))}
-                        </div>
+                        <Segmented
+                            label="Lead views"
+                            value={mode}
+                            onChange={setMode}
+                            options={[
+                                ['board', 'Kanban'],
+                                ['calendar', 'Calendar'],
+                                ['library', 'Library'],
+                                ['groups', 'Color board'],
+                                ['table', 'Table'],
+                            ]}
+                        />
                         <Button
                             type="button"
                             size="sm"
@@ -446,8 +443,9 @@ export default function LeadsIndex({
                             <button
                                 key={key}
                                 type="button"
+                                aria-pressed={filter === key}
                                 onClick={() => setFilter(key)}
-                                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${filter === key ? 'bg-[#225175] text-white' : 'bg-white text-[#225175] ring-1 ring-border hover:bg-[#eef7fb]'}`}
+                                className={`min-h-8 rounded-full px-3 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#225175] ${filter === key ? 'bg-[#225175] text-white' : 'bg-white text-[#225175] ring-1 ring-border hover:bg-[#eef7fb]'}`}
                             >
                                 {label}
                             </button>
@@ -469,6 +467,7 @@ export default function LeadsIndex({
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                             placeholder="Filter leads..."
+                            aria-label="Filter leads"
                             className="bg-white pl-9"
                         />
                     </div>

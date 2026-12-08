@@ -28,7 +28,7 @@ export function ExchangeRateForm({ compact = false }: { compact?: boolean }) {
         <form
             className={
                 compact
-                    ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
+                    ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-5'
                     : 'grid gap-3 sm:grid-cols-2'
             }
             onSubmit={save}
@@ -53,7 +53,13 @@ export function ExchangeRateForm({ compact = false }: { compact?: boolean }) {
                     />
                 </label>
             ))}
-            <div className="flex items-end">
+            <div
+                className={
+                    compact
+                        ? 'flex items-end sm:col-span-2 sm:justify-end xl:col-span-1 xl:justify-start'
+                        : 'flex items-end sm:col-span-2 sm:justify-end'
+                }
+            >
                 <Button type="submit">Save this week's rates</Button>
             </div>
         </form>

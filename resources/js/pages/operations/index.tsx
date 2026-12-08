@@ -67,10 +67,15 @@ export default function OperationsIndex({
                 description="Sales, tests, and project tasks stay with the person who owns them. A manager sees the people mapped to them."
             >
                 {team.length > 1 ? (
-                    <div className="flex flex-wrap gap-2">
+                    <div
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label="People on this desk"
+                    >
                         <Button
                             type="button"
                             size="sm"
+                            aria-pressed={person === 'all'}
                             variant={person === 'all' ? 'default' : 'outline'}
                             onClick={() => setPerson('all')}
                         >
@@ -81,6 +86,7 @@ export default function OperationsIndex({
                                 key={member.id}
                                 type="button"
                                 size="sm"
+                                aria-pressed={person === member.id}
                                 variant={
                                     person === member.id ? 'default' : 'outline'
                                 }
@@ -106,7 +112,7 @@ export default function OperationsIndex({
                                     <span className="font-medium">
                                         {lead.company}
                                     </span>
-                                    <span className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                    <span className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                                         {lead.person}
                                         <StatusPill
                                             value={lead.stage}

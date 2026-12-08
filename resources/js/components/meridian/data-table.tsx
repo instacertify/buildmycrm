@@ -38,12 +38,13 @@ export function DataTable<T>({
 
     return (
         <div>
-            <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
                 <Input
                     value={globalFilter}
                     onChange={(event) => setGlobalFilter(event.target.value)}
                     placeholder={searchPlaceholder}
-                    className="max-w-xs bg-background"
+                    aria-label={searchPlaceholder}
+                    className="w-full max-w-xs bg-background"
                 />
                 <p className="text-xs text-muted-foreground">
                     {table.getFilteredRowModel().rows.length} rows
@@ -112,7 +113,7 @@ export function DataTable<T>({
                     </tbody>
                 </table>
             </div>
-            <div className="flex items-center justify-between border-t px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
                 <p className="text-xs text-muted-foreground">
                     Page {table.getState().pagination.pageIndex + 1} of{' '}
                     {Math.max(table.getPageCount(), 1)}

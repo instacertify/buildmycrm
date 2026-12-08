@@ -323,7 +323,8 @@ export default function QuotationsIndex({ quotations }: { quotations: Row[] }) {
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder="Filter by number, customer, subject or owner..."
-                        className="max-w-sm bg-white"
+                        aria-label="Filter quotations"
+                        className="w-full max-w-sm bg-white"
                     />
                     <Link
                         href="/library"

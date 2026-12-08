@@ -123,14 +123,21 @@ export default function PublicQuotation({
                                     revision. A revision needs a short note so
                                     the desk knows what to change.
                                 </p>
-                                <textarea
-                                    className="min-h-20 w-full rounded-md border px-3 py-2 text-sm"
-                                    value={note}
-                                    placeholder="What should change?"
-                                    onChange={(event) =>
-                                        setNote(event.target.value)
-                                    }
-                                />
+                                <label className="grid gap-1.5 text-sm font-medium">
+                                    Revision note
+                                    <span className="font-normal text-muted-foreground">
+                                        Required only when you ask for a
+                                        revision.
+                                    </span>
+                                    <textarea
+                                        className="min-h-20 w-full rounded-md border px-3 py-2 text-sm font-normal focus-visible:ring-2 focus-visible:ring-[#225175]/30 focus-visible:outline-none"
+                                        value={note}
+                                        placeholder="What should change?"
+                                        onChange={(event) =>
+                                            setNote(event.target.value)
+                                        }
+                                    />
+                                </label>
                                 <div className="flex flex-wrap gap-2">
                                     <Button
                                         type="button"
