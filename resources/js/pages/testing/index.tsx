@@ -203,7 +203,7 @@ export default function TestingIndex({
                             href={`/testing/${row.original.id}/labels`}
                             className="font-semibold text-[#225175] hover:underline"
                         >
-                            Barcode
+                            QR code
                         </Link>
                         <Link
                             href={`/documents?customer=${row.original.customer?.id ?? ''}&test=${row.original.id}`}
@@ -578,8 +578,8 @@ export default function TestingIndex({
                                     )
                                 }
                             />
-                            Print a barcode for this sample, marked with the TRF
-                            number
+                            Print an Instacertify QR for this sample. Anyone on
+                            the desk can scan or search the number.
                         </label>
                         <Button type="submit">Place with the laboratory</Button>
                     </form>

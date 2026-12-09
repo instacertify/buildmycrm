@@ -1355,6 +1355,10 @@ class MeridianOperationsTest extends TestCase
         $this->actingAs($coordinator)->get(route('testing.labels', $order))
             ->assertOk()
             ->assertSee($order->code)
+            ->assertSee($sample->code)
+            ->assertSee('Instacertify', false)
+            ->assertSee('/scan/'.$sample->code, false)
+            ->assertSee('<svg', false)
             ->assertSee('TRF', false);
 
         $this->actingAs($coordinator)->post(route('testing.share', $order))->assertRedirect();
@@ -1933,6 +1937,47 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame($standard->id, $order->standard_id);
         $this->assertSame('31000.00', $order->lab_cost);
         $this->assertNotNull($order->due_on);
+    }
+
+    public function test_any_signed_in_person_can_search_and_scan_a_sample_qr(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance', 'name' => 'Meera Shah']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-880',
+            'legal_name' => 'Marked Goods Private Limited',
+            'brand_name' => 'Marked Goods',
+            'status' => 'active',
+        ]);
+        $sample = Sample::query()->create([
+            'code' => 'SMP-26-880',
+            'trf_number' => 'TST-26-880',
+            'customer_id' => $customer->id,
+            'status' => 'awaited',
+            'description' => 'Toy sample',
+            'condition' => 'pending',
+            'quantity' => 1,
+        ]);
+
+        $this->actingAs($finance)
+            ->getJson(route('search', ['q' => 'SMP-26-880']))
+            ->assertOk()
+            ->assertJsonPath('results.0.kind', 'Sample')
+            ->assertJsonPath('results.0.title', 'SMP-26-880')
+            ->assertJsonPath('results.0.href', '/scan/SMP-26-880');
+
+        $this->actingAs($finance)
+            ->get(route('samples.scan.show', ['code' => 'SMP-26-880']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('samples/scan')
+                ->where('sample.code', 'SMP-26-880')
+                ->where('sample.customer', 'Marked Goods')
+                ->where('sample.scanner', 'Meera Shah')
+                ->where('sample.scans.0.name', 'Meera Shah'));
+
+        $this->assertTrue(
+            $sample->movements()->where('user_id', $finance->id)->where('note', 'like', '%authenticated by Meera Shah%')->exists(),
+        );
     }
 
     public function test_customer_lookup_searches_the_customer_record(): void

@@ -18,6 +18,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\QuotationShareController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\SampleController;
+use App\Http\Controllers\SampleScanController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\TeamController;
@@ -109,6 +110,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('library/{template}', [LibraryController::class, 'show'])->name('library.show');
     Route::patch('library/{template}', [LibraryController::class, 'update'])->name('library.update');
 
+    Route::get('scan', [SampleScanController::class, 'index'])->name('samples.scan');
+    Route::get('scan/{code}', [SampleScanController::class, 'show'])->where('code', '[A-Za-z0-9\-]+')->name('samples.scan.show');
     Route::get('samples', [SampleController::class, 'index'])->name('samples.index');
     Route::post('samples', [SampleController::class, 'store'])->name('samples.store');
     Route::patch('samples/{sample}', [SampleController::class, 'update'])->name('samples.update');
