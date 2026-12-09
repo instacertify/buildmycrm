@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -253,17 +254,15 @@ function Editor({
                     />
                 </Field>
                 <Field label="Kind">
-                    <select
-                        className={controlClass}
+                    <SearchSelect
+                        placeholder="Search kinds"
                         value={form.kind}
-                        onChange={(event) => set({ kind: event.target.value })}
-                    >
-                        {kinds.map(([value, label]) => (
-                            <option key={value} value={value}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
+                        options={kinds.map(([value, label]) => ({
+                            value,
+                            label,
+                        }))}
+                        onChange={(next) => set({ kind: next })}
+                    />
                 </Field>
                 <Field label="Family">
                     <Input

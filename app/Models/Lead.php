@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $customer_id
  * @property Carbon|null $next_follow_up
  * @property string|null $city
+ * @property string|null $country
  * @property string|null $product_interest
  * @property string|null $notes
  * @property string|null $lost_reason
@@ -39,7 +40,7 @@ class Lead extends Model
 {
     protected $fillable = [
         'company', 'contact_name', 'email', 'phone', 'source', 'stage', 'estimated_value',
-        'owner_id', 'customer_id', 'next_follow_up', 'city', 'product_interest', 'notes', 'lost_reason',
+        'owner_id', 'customer_id', 'next_follow_up', 'city', 'country', 'product_interest', 'notes', 'lost_reason',
         'external_id', 'website_lead_id', 'renewal_key', 'source_detail', 'request_category', 'project_type',
         'pipeline_stage', 'whatsapp', 'job_title',
     ];

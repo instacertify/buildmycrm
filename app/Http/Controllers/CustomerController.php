@@ -11,6 +11,7 @@ use App\Support\Catalog;
 use App\Support\DriveLibrary;
 use App\Support\Sequences;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,6 +20,43 @@ use Inertia\Response;
 class CustomerController extends Controller
 {
     use AuthorizesModules;
+
+    public function lookup(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user instanceof User || (! $user->canModule('customers') && ! $user->canModule('finance'))) {
+            abort(403);
+        }
+
+        $term = trim((string) $request->query('q', ''));
+        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+        $query = Customer::query()->orderBy('brand_name');
+
+        if ($term !== '') {
+            $query->where(function ($nested) use ($like): void {
+                $nested->whereLike('brand_name', $like)
+                    ->orWhereLike('legal_name', $like)
+                    ->orWhereLike('code', $like)
+                    ->orWhereLike('city', $like)
+                    ->orWhereLike('gstin', $like);
+            });
+        }
+
+        $options = $query->limit(20)->get(['id', 'code', 'brand_name', 'legal_name', 'city'])->map(
+            fn (Customer $customer): array => [
+                'value' => (string) $customer->id,
+                'label' => $customer->brand_name,
+                'hint' => trim(implode(' · ', array_filter([
+                    $customer->code,
+                    $customer->legal_name !== $customer->brand_name ? $customer->legal_name : null,
+                    $customer->city,
+                ]))),
+            ],
+        )->values()->all();
+
+        return response()->json(['options' => $options]);
+    }
 
     public function index(): Response
     {

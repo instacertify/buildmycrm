@@ -5,6 +5,7 @@ use App\Http\Controllers\CertificationController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentRequestController;
+use App\Http\Controllers\DocumentShareController;
 use App\Http\Controllers\DriveController;
 use App\Http\Controllers\ExchangeRateController;
 use App\Http\Controllers\FinanceController;
@@ -35,6 +36,8 @@ Route::middleware('throttle:30,1')->group(function () {
     Route::get('q/{token}/pdf', [QuotationShareController::class, 'pdf'])->name('quotations.public.pdf');
     Route::get('t/{token}', [TestRequestShareController::class, 'show'])->name('testing.public');
     Route::post('t/{token}', [TestRequestShareController::class, 'store'])->name('testing.product');
+    Route::get('d/{token}', [DocumentShareController::class, 'show'])->name('documents.public');
+    Route::post('d/{token}', [DocumentShareController::class, 'store'])->name('documents.public.store');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -42,7 +45,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('search', [SearchController::class, 'index'])->name('search');
     Route::post('reminders/dispatch', [ReminderController::class, 'store'])->name('reminders.dispatch');
 
+    Route::get('leads/lookup', [LeadController::class, 'lookup'])->name('leads.lookup');
     Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
+    Route::post('leads/options', [LeadController::class, 'storeOption'])->name('leads.options');
     Route::post('leads', [LeadController::class, 'store'])->name('leads.store');
     Route::get('leads/{lead}', [LeadController::class, 'show'])->name('leads.show');
     Route::patch('leads/{lead}', [LeadController::class, 'update'])->name('leads.update');
@@ -50,6 +55,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
     Route::post('leads/{lead}/quote', [LeadController::class, 'quote'])->name('leads.quote');
 
+    Route::get('customers/lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
     Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
     Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
