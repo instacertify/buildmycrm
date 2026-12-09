@@ -5,7 +5,6 @@ import {
     BookOpen,
     Building2,
     CalendarDays,
-    FilePlus2,
     Files,
     FileText,
     FlaskConical,
@@ -14,6 +13,7 @@ import {
     Library,
     Microscope,
     Package,
+    ScanLine,
     Target,
     PenLine,
     Users,
@@ -85,6 +85,12 @@ const groups: { label: string; items: Item[] }[] = [
                 module: 'testing',
             },
             {
+                title: 'Scan',
+                href: '/scan',
+                icon: ScanLine,
+                module: 'dashboard',
+            },
+            {
                 title: 'Lab library',
                 href: '/labs',
                 icon: Microscope,
@@ -125,13 +131,6 @@ const groups: { label: string; items: Item[] }[] = [
                 href: '/quotations',
                 icon: FileText,
                 module: 'finance',
-            },
-            {
-                title: 'New quotation',
-                href: '/finance/quotations/create',
-                icon: FilePlus2,
-                module: 'finance',
-                write: true,
             },
             {
                 title: 'Finance',

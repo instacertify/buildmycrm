@@ -31,6 +31,10 @@ class QuotationShareController extends Controller
                 'subject' => $quotation->subject,
                 'service_name' => $quotation->service_name,
                 'certification_type' => $quotation->certification_type,
+                'services' => array_map(
+                    fn (array $service): string => $service['name'],
+                    $quotation->quoted_services ?? [],
+                ),
                 'timeline' => $quotation->timeline,
                 'sections' => $quotation->sections ?? [],
                 'notes' => $quotation->notes,

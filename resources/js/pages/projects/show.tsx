@@ -10,6 +10,7 @@ import {
     StatusBattery,
     StatusCell,
 } from '@/components/meridian/board-ui';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,7 +22,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
+import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Task = {
@@ -79,6 +80,16 @@ type Project = {
         scheme: string;
         product: string;
         stage: string;
+    }[];
+    document_requests?: {
+        id: number;
+        code: string;
+        title: string;
+        status: string;
+        share_url?: string | null;
+        certification?: { code: string; scheme: string } | null;
+        test_order?: { code: string } | null;
+        items: { id: number; received: boolean }[];
     }[];
     parts?: {
         id: number;
@@ -249,6 +260,15 @@ export default function ProjectShow({
                                 </Link>
                             </Button>
                         ) : null}
+                        {project.customer ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link
+                                    href={`/documents?customer=${project.customer.id}&project=${project.id}`}
+                                >
+                                    Request documents
+                                </Link>
+                            </Button>
+                        ) : null}
                         {project.customer && canTesting.write ? (
                             <Button
                                 asChild
@@ -282,6 +302,66 @@ export default function ProjectShow({
                 <div className="grid gap-4 lg:grid-cols-[1fr_310px]">
                     <div className="space-y-4">
                         <ClientWork project={project} canWrite={can.write} />
+                        <Panel className="p-4">
+                            <h2 className="text-sm font-semibold">
+                                Documents for this project
+                            </h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Sheets from a template stay on the customer and
+                                are used while this project is processed.
+                            </p>
+                            <div className="mt-3 grid gap-3">
+                                {(project.document_requests ?? []).length ===
+                                0 ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        No document sheet yet. Request one from
+                                        a template.
+                                    </p>
+                                ) : (
+                                    (project.document_requests ?? []).map(
+                                        (request) => {
+                                            const received =
+                                                request.items.filter(
+                                                    (item) => item.received,
+                                                ).length;
+
+                                            return (
+                                                <div
+                                                    key={request.id}
+                                                    className="rounded-xl border border-l-4 border-[#e6e8ec] border-l-[#00c2e0] p-3"
+                                                >
+                                                    <p className="text-sm font-medium">
+                                                        {request.title}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {request.code} ·{' '}
+                                                        {received} of{' '}
+                                                        {request.items.length}{' '}
+                                                        received
+                                                        {request.certification
+                                                            ? ` · ${request.certification.scheme}`
+                                                            : ''}
+                                                        {request.test_order
+                                                            ? ` · ${request.test_order.code}`
+                                                            : ''}
+                                                    </p>
+                                                    {request.share_url ? (
+                                                        <a
+                                                            href={
+                                                                request.share_url
+                                                            }
+                                                            className="mt-1 inline-block text-xs font-medium text-[#0c2340] underline"
+                                                        >
+                                                            Customer upload link
+                                                        </a>
+                                                    ) : null}
+                                                </div>
+                                            );
+                                        },
+                                    )
+                                )}
+                            </div>
+                        </Panel>
                         <Panel className="overflow-hidden">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-[#f7fbfd] px-4 py-3">
                                 <div className="flex items-center gap-3">
@@ -375,32 +455,33 @@ export default function ProjectShow({
                                         placeholder="Add a task"
                                         {...form.register('title')}
                                     />
-                                    <select
-                                        className={controlClass}
-                                        {...form.register('priority')}
-                                    >
-                                        {Object.entries(catalog.priorities).map(
-                                            ([key, label]) => (
-                                                <option key={key} value={key}>
-                                                    {label}
-                                                </option>
-                                            ),
+                                    <SearchSelect
+                                        placeholder="Search priority"
+                                        value={form.watch('priority')}
+                                        options={Object.entries(
+                                            catalog.priorities,
+                                        ).map(([value, label]) => ({
+                                            value,
+                                            label,
+                                        }))}
+                                        onChange={(next) =>
+                                            form.setValue('priority', next)
+                                        }
+                                    />
+                                    <SearchSelect
+                                        placeholder="Search assignee"
+                                        emptyLabel="Unassigned"
+                                        value={fieldValue(
+                                            form.watch('assignee_id'),
                                         )}
-                                    </select>
-                                    <select
-                                        className={controlClass}
-                                        {...form.register('assignee_id')}
-                                    >
-                                        <option value="">Unassigned</option>
-                                        {people.map((person) => (
-                                            <option
-                                                key={person.id}
-                                                value={person.id}
-                                            >
-                                                {person.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        options={people.map((person) => ({
+                                            value: String(person.id),
+                                            label: person.name,
+                                        }))}
+                                        onChange={(next) =>
+                                            form.setValue('assignee_id', next)
+                                        }
+                                    />
                                     <Button type="submit">Add</Button>
                                 </form>
                             ) : null}
@@ -651,31 +732,25 @@ export default function ProjectShow({
 
                         <Panel className="space-y-3 p-4 text-sm">
                             <Field label="Category of work">
-                                <select
-                                    className={controlClass}
+                                <SearchSelect
+                                    placeholder="Search categories"
+                                    emptyLabel="None"
                                     disabled={!can.write}
                                     value={
                                         project.work_category_id
                                             ? String(project.work_category_id)
                                             : ''
                                     }
-                                    onChange={(event) =>
+                                    options={categories.map((category) => ({
+                                        value: String(category.id),
+                                        label: category.name,
+                                    }))}
+                                    onChange={(next) =>
                                         save({
-                                            work_category_id:
-                                                event.target.value || null,
+                                            work_category_id: next || null,
                                         })
                                     }
-                                >
-                                    <option value="">None</option>
-                                    {categories.map((category) => (
-                                        <option
-                                            key={category.id}
-                                            value={category.id}
-                                        >
-                                            {category.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                             </Field>
                             <div className="flex items-center justify-between">
                                 <span className="text-muted-foreground">
@@ -887,27 +962,31 @@ function ClientWork({
                                         {label}
                                     </p>
                                     {part && canWrite ? (
-                                        <select
-                                            aria-label={`${label} status`}
-                                            className={`${controlClass} h-8 w-32`}
+                                        <SearchSelect
+                                            placeholder="Status"
                                             value={part.status}
-                                            onChange={(event) =>
+                                            options={[
+                                                {
+                                                    value: 'open',
+                                                    label: 'Open',
+                                                },
+                                                {
+                                                    value: 'doing',
+                                                    label: 'In progress',
+                                                },
+                                                {
+                                                    value: 'done',
+                                                    label: 'Done',
+                                                },
+                                            ]}
+                                            onChange={(next) =>
                                                 router.patch(
                                                     `/project-parts/${part.id}`,
-                                                    {
-                                                        status: event.target
-                                                            .value,
-                                                    },
+                                                    { status: next },
                                                     { preserveScroll: true },
                                                 )
                                             }
-                                        >
-                                            <option value="open">Open</option>
-                                            <option value="doing">
-                                                In progress
-                                            </option>
-                                            <option value="done">Done</option>
-                                        </select>
+                                        />
                                     ) : null}
                                 </div>
                                 {key === 'testing' ? (
@@ -1011,17 +1090,15 @@ function ClientWork({
                 >
                     <label className="grid gap-1 text-sm">
                         Add work
-                        <select
-                            className={controlClass}
+                        <SearchSelect
+                            placeholder="Search work"
                             value={kind}
-                            onChange={(event) => setKind(event.target.value)}
-                        >
-                            {workKinds.map(([key, label]) => (
-                                <option key={key} value={key}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
+                            options={workKinds.map(([value, label]) => ({
+                                value,
+                                label,
+                            }))}
+                            onChange={setKind}
+                        />
                     </label>
                     {kind === 'other' ? (
                         <label className="grid gap-1 text-sm">

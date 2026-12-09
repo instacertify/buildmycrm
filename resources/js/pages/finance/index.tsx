@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import { Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
+import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
 
 type Quote = {
     id: number;
@@ -303,17 +304,17 @@ export default function FinanceIndex({
                     >
                         <label className="grid gap-1 text-sm">
                             Invoice
-                            <select
-                                className={controlClass}
-                                {...form.register('invoice_id')}
-                            >
-                                {invoices.map((invoice) => (
-                                    <option key={invoice.id} value={invoice.id}>
-                                        {invoice.number} ·{' '}
-                                        {invoice.customer?.brand_name}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchSelect
+                                placeholder="Search invoices"
+                                value={fieldValue(form.watch('invoice_id'))}
+                                options={invoices.map((invoice) => ({
+                                    value: String(invoice.id),
+                                    label: `${invoice.number} · ${invoice.customer?.brand_name ?? ''}`,
+                                }))}
+                                onChange={(next) =>
+                                    form.setValue('invoice_id', next)
+                                }
+                            />
                         </label>
                         <label className="grid gap-1 text-sm">
                             Amount received in the bank
@@ -338,18 +339,19 @@ export default function FinanceIndex({
                         </label>
                         <label className="grid gap-1 text-sm">
                             Method
-                            <select
-                                className={controlClass}
-                                {...form.register('method')}
-                            >
-                                {Object.entries(catalog.payment_methods).map(
-                                    ([key, label]) => (
-                                        <option key={key} value={key}>
-                                            {label}
-                                        </option>
-                                    ),
-                                )}
-                            </select>
+                            <SearchSelect
+                                placeholder="Search payment method"
+                                value={form.watch('method')}
+                                options={Object.entries(
+                                    catalog.payment_methods,
+                                ).map(([value, label]) => ({
+                                    value,
+                                    label,
+                                }))}
+                                onChange={(next) =>
+                                    form.setValue('method', next)
+                                }
+                            />
                         </label>
                         <label className="grid gap-1 text-sm">
                             Reference

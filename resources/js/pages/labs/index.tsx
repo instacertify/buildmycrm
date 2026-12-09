@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel, Segmented } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, inr, useCan } from '@/lib/crm';
+import { inr, useCan } from '@/lib/crm';
 
 type Offer = {
     id: number;
@@ -355,31 +356,30 @@ export default function LabsIndex({
                         )}
                     >
                         <Field label="Laboratory">
-                            <select
-                                className={controlClass}
-                                {...form.register('lab_id')}
-                            >
-                                {labs.map((lab) => (
-                                    <option key={lab.id} value={lab.id}>
-                                        {lab.name}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchSelect
+                                placeholder="Search laboratories"
+                                value={fieldValue(form.watch('lab_id'))}
+                                options={labs.map((lab) => ({
+                                    value: String(lab.id),
+                                    label: lab.name,
+                                }))}
+                                onChange={(next) =>
+                                    form.setValue('lab_id', next)
+                                }
+                            />
                         </Field>
                         <Field label="Standard">
-                            <select
-                                className={controlClass}
-                                {...form.register('standard_id')}
-                            >
-                                {standards.map((standard) => (
-                                    <option
-                                        key={standard.id}
-                                        value={standard.id}
-                                    >
-                                        {standard.code} · {standard.title}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchSelect
+                                placeholder="Search standards"
+                                value={fieldValue(form.watch('standard_id'))}
+                                options={standards.map((standard) => ({
+                                    value: String(standard.id),
+                                    label: `${standard.code} · ${standard.title}`,
+                                }))}
+                                onChange={(next) =>
+                                    form.setValue('standard_id', next)
+                                }
+                            />
                         </Field>
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="Price">
