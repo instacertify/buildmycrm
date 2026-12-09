@@ -5,6 +5,7 @@ import {
     StatusCell,
     statusColor,
 } from '@/components/meridian/board-ui';
+import { SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel, Segmented } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, useCan } from '@/lib/crm';
@@ -54,6 +55,11 @@ export default function SamplesIndex({
     const initialProject = params.get('project') ?? '';
     const [mode, setMode] = useState<'board' | 'calendar' | 'table'>('board');
     const [focusCustomer, setFocusCustomer] = useState(initialCustomer);
+    const [sampleCustomer, setSampleCustomer] = useState(initialCustomer);
+    const [sampleProject, setSampleProject] = useState(initialProject);
+    const [sampleLab, setSampleLab] = useState('');
+    const [sampleStatus, setSampleStatus] = useState('awaited');
+    const [sampleCondition, setSampleCondition] = useState('pending');
     const visible = samples.filter(
         (sample) =>
             focusCustomer === '' ||
@@ -359,48 +365,49 @@ export default function SamplesIndex({
                             onSubmit={create}
                         >
                             <Field label="Customer">
-                                <select
+                                <SearchSelect
                                     name="customer_id"
-                                    className={controlClass}
-                                    defaultValue={initialCustomer}
-                                    required
-                                >
-                                    {customers.map((customer) => (
-                                        <option
-                                            key={customer.id}
-                                            value={customer.id}
-                                        >
-                                            {customer.brand_name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    searchUrl="/customers/lookup"
+                                    placeholder="Search the customer record"
+                                    value={sampleCustomer}
+                                    options={customers
+                                        .filter(
+                                            (item) =>
+                                                String(item.id) ===
+                                                sampleCustomer,
+                                        )
+                                        .map((item) => ({
+                                            value: String(item.id),
+                                            label: item.brand_name,
+                                        }))}
+                                    onChange={setSampleCustomer}
+                                />
                             </Field>
                             <Field label="Project">
-                                <select
+                                <SearchSelect
                                     name="project_id"
-                                    className={controlClass}
-                                    defaultValue={initialProject}
-                                >
-                                    <option value="">None</option>
-                                    {projects.map((project) => (
-                                        <option
-                                            key={project.id}
-                                            value={project.id}
-                                        >
-                                            {project.code} · {project.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    placeholder="Search projects"
+                                    emptyLabel="None"
+                                    value={sampleProject}
+                                    options={projects.map((project) => ({
+                                        value: String(project.id),
+                                        label: `${project.code} · ${project.name}`,
+                                    }))}
+                                    onChange={setSampleProject}
+                                />
                             </Field>
                             <Field label="Laboratory">
-                                <select name="lab_id" className={controlClass}>
-                                    <option value="">Not assigned</option>
-                                    {labs.map((lab) => (
-                                        <option key={lab.id} value={lab.id}>
-                                            {lab.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    name="lab_id"
+                                    placeholder="Search laboratories"
+                                    emptyLabel="Not assigned"
+                                    value={sampleLab}
+                                    options={labs.map((lab) => ({
+                                        value: String(lab.id),
+                                        label: lab.name,
+                                    }))}
+                                    onChange={setSampleLab}
+                                />
                             </Field>
                             <Field label="What was sent">
                                 <input
@@ -411,34 +418,32 @@ export default function SamplesIndex({
                                 />
                             </Field>
                             <Field label="Status">
-                                <select
+                                <SearchSelect
                                     name="status"
-                                    className={controlClass}
-                                    defaultValue="awaited"
-                                >
-                                    {Object.entries(
+                                    placeholder="Search status"
+                                    value={sampleStatus}
+                                    options={Object.entries(
                                         catalog.sample_statuses ?? {},
-                                    ).map(([value, label]) => (
-                                        <option key={value} value={value}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    ).map(([value, label]) => ({
+                                        value,
+                                        label,
+                                    }))}
+                                    onChange={setSampleStatus}
+                                />
                             </Field>
                             <Field label="Condition">
-                                <select
+                                <SearchSelect
                                     name="condition"
-                                    className={controlClass}
-                                    defaultValue="pending"
-                                >
-                                    {Object.entries(
+                                    placeholder="Search condition"
+                                    value={sampleCondition}
+                                    options={Object.entries(
                                         catalog.sample_conditions,
-                                    ).map(([value, label]) => (
-                                        <option key={value} value={value}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    ).map(([value, label]) => ({
+                                        value,
+                                        label,
+                                    }))}
+                                    onChange={setSampleCondition}
+                                />
                             </Field>
                             <Field label="Quantity">
                                 <input

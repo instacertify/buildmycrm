@@ -82,9 +82,14 @@
     <div style="margin: 16px 0 8px; font-size: 12px;">
         <span class="label">Subject</span><br>
         <strong>{{ $quotation->subject }}</strong>
-        @if ($quotation->certification_type || $quotation->timeline)
+        @php
+            $serviceNames = collect($quotation->quoted_services ?? [])
+                ->map(fn ($service) => is_array($service) ? ($service['name'] ?? null) : null)
+                ->filter();
+        @endphp
+        @if ($serviceNames->isNotEmpty() || $quotation->timeline)
             <div class="muted" style="margin-top: 2px;">
-                {{ collect([$quotation->certification_type, $quotation->timeline ? 'Estimated timeline: '.$quotation->timeline : null])->filter()->implode(' · ') }}
+                {{ collect([$serviceNames->isNotEmpty() ? $serviceNames->implode(', ') : $quotation->certification_type, $quotation->timeline ? 'Estimated timeline: '.$quotation->timeline : null])->filter()->implode(' · ') }}
             </div>
         @endif
         <div class="muted" style="margin-top: 3px;">
