@@ -7,11 +7,18 @@ import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Step = { id: number; title: string; done: boolean; stage_key: string };
-type DocumentItem = { id: number; name: string; received: boolean };
+type DocumentItem = {
+    id: number;
+    name: string;
+    received: boolean;
+    file_name?: string | null;
+    drive_node_id?: number | null;
+};
 type DocumentList = {
     id: number;
     code: string;
     status: string;
+    share_url?: string | null;
     items: DocumentItem[];
 };
 type Cert = {
@@ -144,7 +151,9 @@ export default function CertificationShow({
                                         {documents
                                             ? `, filed on the customer as ${documents.code}`
                                             : ''}
-                                        .
+                                        . The customer uploads through the share
+                                        link, and the files stay on the customer
+                                        record.
                                     </p>
                                 </div>
                                 {documents ? (
@@ -154,6 +163,16 @@ export default function CertificationShow({
                                     />
                                 ) : null}
                             </div>
+                            {documents?.share_url ? (
+                                <p className="mt-3 text-sm">
+                                    <a
+                                        href={documents.share_url}
+                                        className="font-medium text-[#0c2340] underline"
+                                    >
+                                        Customer upload link
+                                    </a>
+                                </p>
+                            ) : null}
                             <ul className="mt-3 grid gap-2">
                                 {documents?.items.map((item) => (
                                     <li key={item.id}>
@@ -181,6 +200,15 @@ export default function CertificationShow({
                                             >
                                                 {item.name}
                                             </span>
+                                            {item.drive_node_id &&
+                                            item.file_name ? (
+                                                <a
+                                                    href={`/drive/${item.drive_node_id}/download`}
+                                                    className="text-xs text-[#0c2340] underline"
+                                                >
+                                                    {item.file_name}
+                                                </a>
+                                            ) : null}
                                         </label>
                                     </li>
                                 ))}

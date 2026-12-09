@@ -205,6 +205,12 @@ export default function TestingIndex({
                         >
                             Barcode
                         </Link>
+                        <Link
+                            href={`/documents?customer=${row.original.customer?.id ?? ''}&test=${row.original.id}`}
+                            className="font-semibold text-[#0c2340] hover:underline"
+                        >
+                            Documents
+                        </Link>
                         <button
                             type="button"
                             className="text-left font-semibold text-[#ef6a24]"
