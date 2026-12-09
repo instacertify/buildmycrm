@@ -21,16 +21,16 @@
 
         {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style>
-            html {
-                background-color: #eef7fb;
+            html, body {
+                background-color: #ffffff;
             }
 
-            html.dark {
+            html.dark, html.dark body {
                 background-color: #0d2538;
             }
         </style>
 
-        <meta name="theme-color" content="#225175">
+        <meta name="theme-color" content="#0c2340">
         <link rel="icon" href="/favicon.png" type="image/png">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 

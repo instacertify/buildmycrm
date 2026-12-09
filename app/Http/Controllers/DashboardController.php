@@ -19,6 +19,7 @@ use App\Models\Sample;
 use App\Models\Standard;
 use App\Models\TestOrder;
 use App\Models\User;
+use App\Support\DeskAttribution;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -268,6 +269,7 @@ class DashboardController extends Controller
             'reminders' => $reminders,
             'activity' => $activity,
             'bench' => $bench,
+            'attribution' => app(DeskAttribution::class)->for($user),
             'canDispatch' => in_array($user->role, ['director', 'manager'], true),
         ]);
     }

@@ -34,7 +34,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     const items = director
         ? [
               ...sidebarNavItems,
-              { title: 'People', href: '/settings/people', icon: null },
+              { title: 'Accounts', href: '/admin/people', icon: null },
               {
                   title: 'Exchange rates',
                   href: '/settings/exchange',

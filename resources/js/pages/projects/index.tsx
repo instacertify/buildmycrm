@@ -11,6 +11,7 @@ import {
     StatusCell,
     statusColor,
 } from '@/components/meridian/board-ui';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import {
     CaptureBlock,
     Field,
@@ -26,7 +27,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, inr, useCan } from '@/lib/crm';
+import { formatDate, inr, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Project = {
@@ -605,19 +606,28 @@ export default function ProjectsIndex({
                             columns={false}
                         >
                             <Field label="Customer">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('customer_id')}
-                                >
-                                    {customers.map((customer) => (
-                                        <option
-                                            key={customer.id}
-                                            value={customer.id}
-                                        >
-                                            {customer.brand_name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    searchUrl="/customers/lookup"
+                                    placeholder="Search the customer record"
+                                    value={fieldValue(
+                                        form.watch('customer_id'),
+                                    )}
+                                    options={customers
+                                        .filter(
+                                            (item) =>
+                                                String(item.id) ===
+                                                String(
+                                                    form.watch('customer_id'),
+                                                ),
+                                        )
+                                        .map((item) => ({
+                                            value: String(item.id),
+                                            label: item.brand_name,
+                                        }))}
+                                    onChange={(next) =>
+                                        form.setValue('customer_id', next)
+                                    }
+                                />
                             </Field>
                             <Field
                                 label="Name"
@@ -685,78 +695,79 @@ export default function ProjectsIndex({
                             ) : null}
                         </fieldset>
                         <Field label="Category of work">
-                            <select
-                                className={controlClass}
-                                {...form.register('work_category_id')}
-                            >
-                                <option value="">None</option>
-                                {categories.map((category) => (
-                                    <option
-                                        key={category.id}
-                                        value={category.id}
-                                    >
-                                        {category.name}
-                                    </option>
-                                ))}
-                            </select>
+                            <SearchSelect
+                                placeholder="Search categories"
+                                emptyLabel="None"
+                                value={fieldValue(
+                                    form.watch('work_category_id'),
+                                )}
+                                options={categories.map((category) => ({
+                                    value: String(category.id),
+                                    label: category.name,
+                                }))}
+                                onChange={(next) =>
+                                    form.setValue('work_category_id', next)
+                                }
+                            />
                         </Field>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Field label="Status">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('status')}
-                                >
-                                    {Object.entries(
+                                <SearchSelect
+                                    placeholder="Search status"
+                                    value={form.watch('status')}
+                                    options={Object.entries(
                                         catalog.project_statuses,
-                                    ).map(([key, label]) => (
-                                        <option key={key} value={key}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    ).map(([value, label]) => ({
+                                        value,
+                                        label,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('status', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Priority">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('priority')}
-                                >
-                                    {Object.entries(catalog.priorities).map(
-                                        ([key, label]) => (
-                                            <option key={key} value={key}>
-                                                {label}
-                                            </option>
-                                        ),
-                                    )}
-                                </select>
+                                <SearchSelect
+                                    placeholder="Search priority"
+                                    value={form.watch('priority')}
+                                    options={Object.entries(
+                                        catalog.priorities,
+                                    ).map(([value, label]) => ({
+                                        value,
+                                        label,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('priority', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Health">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('health')}
-                                >
-                                    {Object.entries(catalog.health).map(
-                                        ([key, label]) => (
-                                            <option key={key} value={key}>
-                                                {label}
-                                            </option>
-                                        ),
+                                <SearchSelect
+                                    placeholder="Search health"
+                                    value={form.watch('health')}
+                                    options={Object.entries(catalog.health).map(
+                                        ([value, label]) => ({
+                                            value,
+                                            label,
+                                        }),
                                     )}
-                                </select>
+                                    onChange={(next) =>
+                                        form.setValue('health', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Owner">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('owner_id')}
-                                >
-                                    {people.map((person) => (
-                                        <option
-                                            key={person.id}
-                                            value={person.id}
-                                        >
-                                            {person.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    placeholder="Search owner"
+                                    value={fieldValue(form.watch('owner_id'))}
+                                    options={people.map((person) => ({
+                                        value: String(person.id),
+                                        label: person.name,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('owner_id', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Target">
                                 <Input

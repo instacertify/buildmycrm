@@ -1,6 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 import { StatusCell } from '@/components/meridian/board-ui';
+import { SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel, Segmented } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { controlClass, formatDate, useCan } from '@/lib/crm';
@@ -35,6 +36,8 @@ export default function SeoIndex({
     const { catalog } = usePage().props;
     const can = useCan('seo');
     const [filter, setFilter] = useState<'today' | 'all'>('today');
+    const [kind, setKind] = useState('post');
+    const [status, setStatus] = useState('done');
     const today = todayKey();
     const visible =
         filter === 'today'
@@ -54,6 +57,8 @@ export default function SeoIndex({
             notes: data.get('notes') || null,
         });
         event.currentTarget.reset();
+        setKind('post');
+        setStatus('done');
     }
 
     return (
@@ -154,29 +159,30 @@ export default function SeoIndex({
                             onSubmit={create}
                         >
                             <Field label="Kind">
-                                <select
+                                <SearchSelect
                                     name="kind"
-                                    className={controlClass}
-                                    defaultValue="post"
-                                >
-                                    <option value="post">Post</option>
-                                    <option value="task">Task</option>
-                                </select>
+                                    placeholder="Search kind"
+                                    value={kind}
+                                    options={[
+                                        { value: 'post', label: 'Post' },
+                                        { value: 'task', label: 'Task' },
+                                    ]}
+                                    onChange={setKind}
+                                />
                             </Field>
                             <Field label="Status">
-                                <select
+                                <SearchSelect
                                     name="status"
-                                    className={controlClass}
-                                    defaultValue="done"
-                                >
-                                    {Object.entries(catalog.seo_statuses).map(
-                                        ([value, label]) => (
-                                            <option key={value} value={value}>
-                                                {label}
-                                            </option>
-                                        ),
-                                    )}
-                                </select>
+                                    placeholder="Search status"
+                                    value={status}
+                                    options={Object.entries(
+                                        catalog.seo_statuses,
+                                    ).map(([value, label]) => ({
+                                        value,
+                                        label,
+                                    }))}
+                                    onChange={setStatus}
+                                />
                             </Field>
                             <Field label="Title">
                                 <input

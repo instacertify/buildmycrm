@@ -83,6 +83,7 @@ class QuoteWriter
                 'owner_id' => $user->id,
             ]);
 
+            $services = $this->services($data['services'] ?? null);
             $quotation->fill([
                 'customer_id' => $data['customer_id'],
                 'project_id' => $projectId,
@@ -93,8 +94,13 @@ class QuoteWriter
                 'issue_date' => $data['issue_date'],
                 'valid_until' => $data['valid_until'],
                 'subject' => $data['subject'],
-                'service_name' => $this->nullableString($data['service_name'] ?? null),
-                'certification_type' => $this->nullableString($data['certification_type'] ?? null),
+                'service_name' => $services === null
+                    ? $this->nullableString($data['service_name'] ?? null)
+                    : $this->sectionSummary($services),
+                'certification_type' => $services === null
+                    ? $this->nullableString($data['certification_type'] ?? null)
+                    : $this->nameSummary($services),
+                'quoted_services' => $services,
                 'timeline' => $this->nullableString($data['timeline'] ?? null),
                 'sections' => $sections,
                 'notes' => $data['notes'] ?? null,
@@ -160,6 +166,80 @@ class QuoteWriter
         $this->alignment->fileQuotation($saved, $user->id);
 
         return $saved;
+    }
+
+    /**
+     * @return list<array{section: string, name: string}>|null
+     */
+    private function services(mixed $value): ?array
+    {
+        if (! is_array($value)) {
+            return null;
+        }
+
+        $clean = [];
+
+        foreach ($value as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $section = $row['section'] ?? null;
+            $name = $row['name'] ?? null;
+
+            if (! is_string($section) || ! in_array($section, ['testing', 'consulting', 'renewal', 'other'], true)) {
+                continue;
+            }
+
+            if (! is_string($name) || trim($name) === '') {
+                continue;
+            }
+
+            $clean[] = [
+                'section' => $section,
+                'name' => mb_substr(trim($name), 0, 80),
+            ];
+        }
+
+        return $clean === [] ? null : $clean;
+    }
+
+    /**
+     * @param  list<array{section: string, name: string}>  $services
+     */
+    private function sectionSummary(array $services): string
+    {
+        $labels = [
+            'testing' => 'Testing',
+            'consulting' => 'Consulting',
+            'renewal' => 'Renewal',
+            'other' => 'Something else',
+        ];
+        $names = [];
+
+        foreach ($services as $service) {
+            $label = $labels[$service['section']] ?? 'Something else';
+
+            if (! in_array($label, $names, true)) {
+                $names[] = $label;
+            }
+        }
+
+        return mb_substr(implode(', ', $names), 0, 180);
+    }
+
+    /**
+     * @param  list<array{section: string, name: string}>  $services
+     */
+    private function nameSummary(array $services): string
+    {
+        $names = [];
+
+        foreach ($services as $service) {
+            $names[] = $service['name'];
+        }
+
+        return mb_substr(implode(', ', $names), 0, 80);
     }
 
     private function nullableInt(mixed $value): ?int

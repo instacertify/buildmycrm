@@ -26,9 +26,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 
+    Route::get('admin/people', [PeopleController::class, 'index'])->name('admin.people');
     Route::get('settings/people', [PeopleController::class, 'index'])->name('people.index');
     Route::post('settings/people', [PeopleController::class, 'store'])->name('people.store');
     Route::patch('settings/people/{member}', [PeopleController::class, 'update'])->name('people.update');
+    Route::delete('settings/people/{member}', [PeopleController::class, 'destroy'])->name('people.destroy');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

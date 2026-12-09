@@ -14,6 +14,7 @@ use App\Services\CustomerAlignment;
 use App\Support\ActivityLogger;
 use App\Support\Catalog;
 use App\Support\PriceBook;
+use App\Support\SampleQr;
 use App\Support\Sequences;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
-use Picqer\Barcode\BarcodeGeneratorSVG;
 
 class TestOrderController extends Controller
 {
@@ -38,7 +38,8 @@ class TestOrderController extends Controller
                     'project:id,code,name',
                     'standard:id,code,title,family,scheme',
                     'lab:id,name,city',
-                    'owner:id,name',
+                    'owner:id,name,manager_id',
+                    'owner.manager:id,name',
                     'samples:id,test_order_id,code',
                 ])
                 ->latest()
@@ -49,6 +50,10 @@ class TestOrderController extends Controller
                     $row['ask_url'] = is_string($token) && $token !== '' ? url('/t/'.$token) : null;
                     $row['product_received'] = $order->product_received_at !== null;
                     $row['product_name'] = is_array($order->product) ? ($order->product['product_name'] ?? null) : null;
+                    $owner = $order->owner;
+                    $manager = $owner instanceof User ? $owner->manager : null;
+                    $row['handler'] = $owner instanceof User ? $owner->name : null;
+                    $row['team_manager'] = $manager instanceof User ? $manager->name : null;
 
                     return $row;
                 })
@@ -112,7 +117,7 @@ class TestOrderController extends Controller
 
         if ($request->boolean('print_labels')) {
             $this->labelSample($order, $user);
-            $this->toast('Test allocated. Barcode labels are ready for '.$order->code.'.');
+            $this->toast('Test allocated. QR labels are ready for '.$order->code.'.');
 
             return redirect()->route('testing.labels', $order);
         }
@@ -145,21 +150,27 @@ class TestOrderController extends Controller
     {
         $this->authorizeModule('testing');
         $testOrder->load(['customer:id,brand_name', 'standard:id,code,title', 'lab:id,name', 'samples']);
-        $generator = new BarcodeGeneratorSVG;
+        $brand = config('meridian.firm.brand');
+        $brandName = is_string($brand) ? $brand : 'Instacertify';
 
-        $labels = $testOrder->samples->map(function (Sample $sample) use ($generator, $testOrder): array {
+        $labels = $testOrder->samples->map(function (Sample $sample): array {
+            $url = url('/scan/'.$sample->code);
+
             return [
                 'code' => $sample->code,
-                'trf' => $sample->trf_number ?: $testOrder->code,
-                'svg' => $generator->getBarcode($sample->trf_number ?: $testOrder->code, BarcodeGeneratorSVG::TYPE_CODE_128, 2, 60),
+                'trf' => $sample->trf_number ?: $sample->code,
+                'url' => $url,
+                'svg' => SampleQr::svg($url),
             ];
         })->all();
 
         if ($labels === []) {
+            $url = url('/scan/'.$testOrder->code);
             $labels[] = [
-                'code' => 'Sample not logged',
+                'code' => $testOrder->code,
                 'trf' => $testOrder->code,
-                'svg' => $generator->getBarcode($testOrder->code, BarcodeGeneratorSVG::TYPE_CODE_128, 2, 60),
+                'url' => $url,
+                'svg' => SampleQr::svg($url),
             ];
         }
 
@@ -167,6 +178,7 @@ class TestOrderController extends Controller
             'order' => $testOrder,
             'labels' => $labels,
             'product' => is_array($testOrder->product) ? $testOrder->product : [],
+            'brand' => $brandName,
         ]);
     }
 
@@ -245,7 +257,7 @@ class TestOrderController extends Controller
         $sample->movements()->create([
             'user_id' => $user->id,
             'status' => $sample->status,
-            'note' => 'Barcode label opened for '.$order->code.'.',
+            'note' => 'QR label opened for '.$order->code.'.',
         ]);
         ActivityLogger::log((int) $order->customer_id, 'testing', $sample->code.' labelled for '.$order->code.'.', $sample);
 

@@ -11,6 +11,7 @@ type PublicQuote = {
     subject: string;
     service_name?: string | null;
     certification_type?: string | null;
+    services?: string[];
     timeline?: string | null;
     sections?: Record<string, string> | null;
     notes: string | null;
@@ -82,6 +83,7 @@ export default function PublicQuotation({
                         validUntil={quotation.valid_until}
                         subject={quotation.subject}
                         certificationType={quotation.certification_type}
+                        services={quotation.services ?? []}
                         timeline={quotation.timeline}
                         sections={quotation.sections}
                         notes={quotation.notes ?? ''}

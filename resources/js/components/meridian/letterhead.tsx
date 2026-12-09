@@ -43,6 +43,7 @@ export function Letterhead({
     validUntil,
     subject,
     certificationType,
+    services = [],
     timeline,
     notes,
     terms,
@@ -59,6 +60,7 @@ export function Letterhead({
     validUntil?: string;
     subject: string;
     certificationType?: string | null;
+    services?: string[];
     timeline?: string | null;
     notes?: string;
     terms?: string;
@@ -223,10 +225,12 @@ export function Letterhead({
                                 : ''}
                         </p>
                     ) : null}
-                    {certificationType || timeline ? (
+                    {services.length > 0 || certificationType || timeline ? (
                         <p className="mt-0.5 text-[11px] font-medium text-[#225175]">
                             {[
-                                certificationType,
+                                services.length > 0
+                                    ? services.join(', ')
+                                    : certificationType,
                                 timeline ? `Timeline: ${timeline}` : null,
                             ]
                                 .filter(Boolean)

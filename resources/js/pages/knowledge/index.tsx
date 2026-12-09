@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -117,14 +118,19 @@ export default function KnowledgeIndex({ articles }: { articles: Article[] }) {
                             <Input {...form.register('title')} />
                         </Field>
                         <Field label="Category">
-                            <select
-                                className={controlClass}
-                                {...form.register('category')}
-                            >
-                                {catalog.knowledge_categories.map((item) => (
-                                    <option key={item}>{item}</option>
-                                ))}
-                            </select>
+                            <SearchSelect
+                                placeholder="Search categories"
+                                value={form.watch('category')}
+                                options={catalog.knowledge_categories.map(
+                                    (item) => ({
+                                        value: item,
+                                        label: item,
+                                    }),
+                                )}
+                                onChange={(next) =>
+                                    form.setValue('category', next)
+                                }
+                            />
                         </Field>
                         <Field
                             label="Summary"
