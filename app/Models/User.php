@@ -148,25 +148,63 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->hasMany(self::class, 'manager_id');
     }
 
+    public const DESK_ADMIN = 'nikhil@instacertify.com';
+
+    public function isDeskAdmin(): bool
+    {
+        return strcasecmp($this->email, self::DESK_ADMIN) === 0;
+    }
+
+    /**
+     * @return list<array{label: string, items: list<array{key: string, label: string}>}>
+     */
+    public static function sections(): array
+    {
+        return [
+            [
+                'label' => 'Desk',
+                'items' => [
+                    ['key' => 'dashboard', 'label' => 'Dashboard'],
+                    ['key' => 'leads', 'label' => 'Leads'],
+                    ['key' => 'customers', 'label' => 'Customers and documents'],
+                    ['key' => 'projects', 'label' => 'Projects'],
+                ],
+            ],
+            [
+                'label' => 'Laboratory',
+                'items' => [
+                    ['key' => 'testing', 'label' => 'Testing and samples'],
+                    ['key' => 'labs', 'label' => 'Lab library'],
+                    ['key' => 'certifications', 'label' => 'Certifications'],
+                ],
+            ],
+            [
+                'label' => 'Company',
+                'items' => [
+                    ['key' => 'team', 'label' => 'Team and calendar'],
+                    ['key' => 'operations', 'label' => 'Operations'],
+                    ['key' => 'finance', 'label' => 'Finance, quotations and library'],
+                    ['key' => 'knowledge', 'label' => 'Knowledge'],
+                    ['key' => 'seo', 'label' => 'SEO'],
+                ],
+            ],
+        ];
+    }
+
     /**
      * @return array<string, string>
      */
     public static function modules(): array
     {
-        return [
-            'dashboard' => 'Dashboard',
-            'leads' => 'Leads',
-            'customers' => 'Customers',
-            'projects' => 'Projects',
-            'testing' => 'Testing',
-            'labs' => 'Labs',
-            'certifications' => 'Certifications',
-            'team' => 'Team',
-            'finance' => 'Finance',
-            'knowledge' => 'Knowledge',
-            'seo' => 'SEO',
-            'operations' => 'Operations',
-        ];
+        $modules = [];
+
+        foreach (self::sections() as $section) {
+            foreach ($section['items'] as $item) {
+                $modules[$item['key']] = $item['label'];
+            }
+        }
+
+        return $modules;
     }
 
     /**
