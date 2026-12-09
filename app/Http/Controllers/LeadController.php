@@ -10,6 +10,7 @@ use App\Models\LeadActivity;
 use App\Models\User;
 use App\Support\ActivityLogger;
 use App\Support\Catalog;
+use App\Support\DeskLists;
 use App\Support\DriveLibrary;
 use App\Support\Sequences;
 use Illuminate\Database\Eloquent\Collection;
@@ -29,7 +30,25 @@ class LeadController extends Controller
         return Inertia::render('leads/index', [
             'leads' => Lead::query()->with(['owner:id,name', 'customer:id,brand_name'])->latest()->get(),
             'people' => $this->people(),
+            'lists' => [
+                'sources' => DeskLists::sources(),
+                'services' => DeskLists::services(),
+            ],
         ]);
+    }
+
+    public function storeOption(Request $request): RedirectResponse
+    {
+        $this->authorizeModule('leads', true);
+        $data = $request->validate([
+            'kind' => ['required', 'in:'.DeskLists::SOURCE.','.DeskLists::SERVICE],
+            'name' => ['required', 'string', 'max:80'],
+        ]);
+        $kind = $data['kind'];
+        $value = DeskLists::add(is_string($kind) ? $kind : DeskLists::SOURCE, $data['name']);
+        $this->toast($value.' is on the list.');
+
+        return back();
     }
 
     public function store(Request $request): RedirectResponse
@@ -107,7 +126,7 @@ class LeadController extends Controller
     {
         $user = $this->authorizeModule('leads', true);
         $before = $lead->stage;
-        $lead->update($this->validated($request));
+        $lead->update($this->validated($request, $lead));
 
         if ($before !== $lead->stage) {
             $stages = Catalog::map('lead_stages');
@@ -169,14 +188,18 @@ class LeadController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Lead $lead = null): array
     {
         return $request->validate([
             'company' => ['required', 'string', 'max:160'],
             'contact_name' => ['required', 'string', 'max:160'],
             'email' => ['nullable', 'email', 'max:160'],
             'phone' => ['nullable', 'string', 'max:40'],
-            'source' => ['required', Catalog::in('lead_sources')],
+            'source' => ['required', 'string', 'max:80', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) || ! DeskLists::allowsSource($value)) {
+                    $fail('Choose a source, or add it if it is missing.');
+                }
+            }],
             'stage' => ['required', Catalog::in('lead_stages')],
             'estimated_value' => ['required', 'numeric', 'min:0'],
             'owner_id' => ['required', 'exists:users,id'],
@@ -184,7 +207,17 @@ class LeadController extends Controller
             'city' => ['nullable', 'string', 'max:80'],
             'product_interest' => ['nullable', 'string', 'max:240'],
             'request_category' => ['nullable', 'string', 'max:80'],
-            'project_type' => ['nullable', 'string', 'max:120'],
+            'project_type' => ['nullable', 'string', 'max:120', function (string $attribute, mixed $value, \Closure $fail) use ($lead): void {
+                if (! is_string($value) || $value === '') {
+                    return;
+                }
+
+                if (DeskLists::allowsService($value) || ($lead instanceof Lead && $lead->project_type === $value)) {
+                    return;
+                }
+
+                $fail('Choose a service, or add it if it is missing.');
+            }],
             'whatsapp' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string'],
             'lost_reason' => ['nullable', 'string', 'max:240'],

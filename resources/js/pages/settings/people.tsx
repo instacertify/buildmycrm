@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { type FormEvent, useState } from 'react';
+import { Fragment, type FormEvent, useState } from 'react';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,17 +23,26 @@ const choices = [
     ['write', 'Edit'],
 ] as const;
 
+type Section = {
+    label: string;
+    items: { key: string; label: string }[];
+};
+
 export default function PeopleSettings({
-    modules,
+    sections,
     presets,
     people,
+    adminEmail,
 }: {
+    sections: Section[];
     modules: Record<string, string>;
     presets: Record<string, Levels>;
     people: Person[];
+    adminEmail: string;
 }) {
     const { catalog, auth } = usePage().props;
     const [editing, setEditing] = useState<Person | null>(null);
+    const [removing, setRemoving] = useState<number | null>(null);
     const [role, setRole] = useState('consultant');
     const [access, setAccess] = useState<Levels>(presets.consultant ?? {});
 
@@ -80,15 +89,42 @@ export default function PeopleSettings({
         });
     }
 
+    function remove(person: Person) {
+        router.delete(`/settings/people/${person.id}`, {
+            preserveScroll: true,
+            onFinish: () => setRemoving(null),
+        });
+    }
+
+    function setSection(section: Section, level: Levels[string]) {
+        setAccess((current) => {
+            const next = { ...current };
+
+            for (const item of section.items) {
+                next[item.key] = level;
+            }
+
+            return next;
+        });
+    }
+
     return (
         <>
             <Head title="People" />
             <div className="space-y-8">
-                <Heading
-                    variant="small"
-                    title="People"
-                    description="Only an admin can open an account. Choose what that person can view or edit."
-                />
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <Heading
+                        variant="small"
+                        title="Accounts"
+                        description="Open a sign-in, choose each section and subsection, or remove an account. The desk admin keeps full control."
+                    />
+                    <a
+                        href="/settings/export"
+                        className="inline-flex h-8 items-center rounded-md border border-[#e6e8ec] bg-white px-3 text-sm font-medium"
+                    >
+                        Download all data (Excel)
+                    </a>
+                </div>
                 <ul className="divide-y rounded-xl border">
                     {people.map((person) => (
                         <li
@@ -102,19 +138,59 @@ export default function PeopleSettings({
                                     {labelOf(catalog.roles, person.role)}
                                 </p>
                             </div>
-                            {person.id === auth.user?.id ? (
+                            {person.id === auth.user?.id ||
+                            person.email.toLowerCase() ===
+                                adminEmail.toLowerCase() ? (
                                 <span className="text-xs text-muted-foreground">
-                                    You
+                                    {person.email.toLowerCase() ===
+                                    adminEmail.toLowerCase()
+                                        ? 'Desk admin'
+                                        : 'You'}
                                 </span>
                             ) : (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => startEdit(person)}
-                                >
-                                    Access
-                                </Button>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => startEdit(person)}
+                                    >
+                                        Access
+                                    </Button>
+                                    {removing === person.id ? (
+                                        <>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="destructive"
+                                                onClick={() => remove(person)}
+                                            >
+                                                Remove account
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() =>
+                                                    setRemoving(null)
+                                                }
+                                            >
+                                                Keep
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() =>
+                                                setRemoving(person.id)
+                                            }
+                                        >
+                                            Remove
+                                        </Button>
+                                    )}
+                                </div>
                             )}
                         </li>
                     ))}
@@ -258,37 +334,73 @@ export default function PeopleSettings({
                                 </tr>
                             </thead>
                             <tbody>
-                                {Object.entries(modules).map(([key, label]) => (
-                                    <tr
-                                        key={key}
-                                        className="border-b last:border-0"
-                                    >
-                                        <td className="px-3 py-2">{label}</td>
-                                        {choices.map(([value]) => (
-                                            <td
-                                                key={value}
-                                                className="px-3 py-2"
-                                            >
-                                                <input
-                                                    type="radio"
-                                                    name={`access-${key}`}
-                                                    checked={
-                                                        (access[key] ??
-                                                            'none') === value
-                                                    }
-                                                    onChange={() =>
-                                                        setAccess(
-                                                            (current) => ({
-                                                                ...current,
-                                                                [key]: value,
-                                                            }),
-                                                        )
-                                                    }
-                                                    aria-label={`${label} ${value}`}
-                                                />
+                                {sections.map((section) => (
+                                    <Fragment key={section.label}>
+                                        <tr className="border-b bg-[#f7f8fa]">
+                                            <td className="px-3 py-2 font-semibold">
+                                                {section.label}
                                             </td>
+                                            {choices.map(([value, label]) => (
+                                                <td
+                                                    key={value}
+                                                    className="px-3 py-2"
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        className="text-xs font-semibold text-[#0c2340] underline-offset-2 hover:underline"
+                                                        onClick={() =>
+                                                            setSection(
+                                                                section,
+                                                                value,
+                                                            )
+                                                        }
+                                                    >
+                                                        All{' '}
+                                                        {label.toLowerCase()}
+                                                    </button>
+                                                </td>
+                                            ))}
+                                        </tr>
+                                        {section.items.map((item) => (
+                                            <tr
+                                                key={item.key}
+                                                className="border-b last:border-0"
+                                            >
+                                                <td className="px-3 py-2 pl-6">
+                                                    {item.label}
+                                                </td>
+                                                {choices.map(([value]) => (
+                                                    <td
+                                                        key={value}
+                                                        className="px-3 py-2"
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name={`access-${item.key}`}
+                                                            checked={
+                                                                (access[
+                                                                    item.key
+                                                                ] ?? 'none') ===
+                                                                value
+                                                            }
+                                                            onChange={() =>
+                                                                setAccess(
+                                                                    (
+                                                                        current,
+                                                                    ) => ({
+                                                                        ...current,
+                                                                        [item.key]:
+                                                                            value,
+                                                                    }),
+                                                                )
+                                                            }
+                                                            aria-label={`${item.label} ${value}`}
+                                                        />
+                                                    </td>
+                                                ))}
+                                            </tr>
                                         ))}
-                                    </tr>
+                                    </Fragment>
                                 ))}
                             </tbody>
                         </table>

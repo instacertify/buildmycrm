@@ -2045,4 +2045,94 @@ class MeridianOperationsTest extends TestCase
         ])->assertRedirect();
         $this->assertSame(1, DocumentRequest::query()->where('test_order_id', $order->id)->count());
     }
+
+    public function test_a_lead_can_mark_a_source_and_a_service_and_add_one_that_is_missing(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => 'Bis Buyer',
+            'contact_name' => 'Asha',
+            'source' => 'referral',
+            'stage' => 'new',
+            'estimated_value' => 1000,
+            'owner_id' => $director->id,
+            'project_type' => 'Not a service',
+        ])->assertSessionHasErrors('project_type');
+
+        $this->actingAs($director)->post(route('leads.options'), [
+            'kind' => 'service',
+            'name' => 'Battery EPR',
+        ])->assertRedirect();
+        $this->actingAs($director)->post(route('leads.options'), [
+            'kind' => 'source',
+            'name' => 'IndiaMart',
+        ])->assertRedirect();
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => 'Bis Buyer',
+            'contact_name' => 'Asha',
+            'source' => 'IndiaMart',
+            'stage' => 'new',
+            'estimated_value' => 1000,
+            'owner_id' => $director->id,
+            'project_type' => 'LMPC',
+        ])->assertRedirect();
+
+        $lead = Lead::query()->where('company', 'Bis Buyer')->firstOrFail();
+        $this->assertSame('IndiaMart', $lead->source);
+        $this->assertSame('LMPC', $lead->project_type);
+
+        $this->actingAs($director)->get(route('leads.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('lists.services', function ($services): bool {
+                    $names = collect($services)->all();
+
+                    return in_array('BIS', $names, true)
+                        && in_array('EPR', $names, true)
+                        && in_array('LMPC', $names, true)
+                        && in_array('Battery EPR', $names, true);
+                }));
+    }
+
+    public function test_the_desk_admin_downloads_excel_and_cannot_be_removed(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $director = User::factory()->create([
+            'role' => 'director',
+            'email' => 'other-director@example.com',
+        ]);
+        $admin = User::factory()->create([
+            'role' => 'director',
+            'email' => User::DESK_ADMIN,
+            'name' => 'Nikhil Tiwari',
+        ]);
+        $consultant = User::factory()->create([
+            'role' => 'consultant',
+            'email' => 'temp.person@example.com',
+        ]);
+
+        $this->actingAs($finance)->get(route('admin.export'))->assertForbidden();
+
+        $download = $this->actingAs($director)->get(route('admin.export'));
+        $download->assertOk();
+        $this->assertStringStartsWith('PK', $download->streamedContent());
+
+        $this->actingAs($director)->delete(route('people.destroy', $admin))->assertForbidden();
+        $this->actingAs($director)->delete(route('people.destroy', $consultant))->assertRedirect();
+        $this->assertNull(User::query()->find($consultant->id));
+
+        $this->actingAs($director)->patch(route('people.update', $admin), [
+            'name' => 'Nikhil Tiwari',
+            'email' => 'someoneelse@example.com',
+            'role' => 'consultant',
+            'permissions' => User::preset('consultant'),
+        ])->assertRedirect();
+
+        $admin->refresh();
+        $this->assertSame('director', $admin->role);
+        $this->assertSame(User::DESK_ADMIN, $admin->email);
+        $this->assertNull($admin->permissions);
+    }
 }

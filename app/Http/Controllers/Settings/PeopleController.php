@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Http\Controllers\Concerns\AuthorizesModules;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Catalog;
@@ -13,6 +14,8 @@ use Inertia\Response;
 
 class PeopleController extends Controller
 {
+    use AuthorizesModules;
+
     public function index(): Response
     {
         $this->admin();
@@ -24,8 +27,10 @@ class PeopleController extends Controller
         }
 
         return Inertia::render('settings/people', [
+            'sections' => User::sections(),
             'modules' => User::modules(),
             'presets' => $presets,
+            'adminEmail' => User::DESK_ADMIN,
             'people' => User::query()->orderBy('name')->get(['id', 'name', 'email', 'role', 'title', 'manager_id', 'permissions']),
         ]);
     }
@@ -38,6 +43,7 @@ class PeopleController extends Controller
         $data['accent'] = '#225175';
         $member = User::query()->create($data);
         $member->forceFill(['email_verified_at' => now()])->save();
+        $this->toast($member->name.' can now sign in.');
 
         return back();
     }
@@ -46,7 +52,32 @@ class PeopleController extends Controller
     {
         $admin = $this->admin();
         abort_if($member->id === $admin->id, 403);
-        $member->update($this->validated($request, $member));
+        $data = $this->validated($request, $member);
+
+        if ($member->isDeskAdmin()) {
+            $data['role'] = 'director';
+            $data['email'] = User::DESK_ADMIN;
+            $data['permissions'] = null;
+        }
+
+        $member->update($data);
+        $this->toast($member->name.' was updated.');
+
+        return back();
+    }
+
+    public function destroy(User $member): RedirectResponse
+    {
+        $admin = $this->admin();
+        abort_if($member->id === $admin->id || $member->isDeskAdmin(), 403);
+
+        if ($member->role === 'director' && User::query()->where('role', 'director')->count() < 2) {
+            abort(403);
+        }
+
+        $name = $member->name;
+        $member->delete();
+        $this->toast($name.' was removed.');
 
         return back();
     }

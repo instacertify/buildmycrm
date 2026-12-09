@@ -47,7 +47,11 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
         <div className="px-4 py-6">
             <Heading
                 title="Settings"
-                description="Manage your profile and account settings"
+                description={
+                    director
+                        ? 'Your account, the people who can use the desk, and a full Excel download.'
+                        : 'Manage your profile and account settings'
+                }
             />
 
             <div className="flex flex-col lg:flex-row lg:space-x-12">
@@ -74,6 +78,14 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                                 </Link>
                             </Button>
                         ))}
+                        {director ? (
+                            <a
+                                href="/settings/export"
+                                className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium hover:bg-muted"
+                            >
+                                Download Excel
+                            </a>
+                        ) : null}
                     </nav>
                 </aside>
 

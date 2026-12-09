@@ -94,12 +94,110 @@ function isDue(value: string | null): boolean {
     return value.slice(0, 10) <= todayKey();
 }
 
+type Choice = { value: string; label: string };
+
+function AddableChoice({
+    label,
+    kind,
+    value,
+    options,
+    onChange,
+}: {
+    label: string;
+    kind: 'source' | 'service';
+    value: string;
+    options: Choice[];
+    onChange: (next: string) => void;
+}) {
+    const [adding, setAdding] = useState(false);
+    const [draft, setDraft] = useState('');
+
+    function add() {
+        const name = draft.trim();
+
+        if (name === '') {
+            return;
+        }
+
+        router.post(
+            '/leads/options',
+            { kind, name },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: (visit) => {
+                    const lists = visit.props.lists as
+                        | { sources?: Choice[]; services?: string[] }
+                        | undefined;
+                    const match =
+                        kind === 'source'
+                            ? lists?.sources?.find(
+                                  (item) =>
+                                      item.value.toLowerCase() ===
+                                          name.toLowerCase() ||
+                                      item.label.toLowerCase() ===
+                                          name.toLowerCase(),
+                              )
+                            : undefined;
+                    onChange(match?.value ?? name);
+                    setDraft('');
+                    setAdding(false);
+                },
+            },
+        );
+    }
+
+    return (
+        <Field label={label}>
+            <select
+                className={controlClass}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+            >
+                <option value="">Select</option>
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+            {adding ? (
+                <div className="mt-2 flex gap-2">
+                    <Input
+                        value={draft}
+                        placeholder={
+                            kind === 'source' ? 'New source' : 'New service'
+                        }
+                        onChange={(event) => setDraft(event.target.value)}
+                        aria-label={
+                            kind === 'source' ? 'New source' : 'New service'
+                        }
+                    />
+                    <Button type="button" size="sm" onClick={add}>
+                        Add
+                    </Button>
+                </div>
+            ) : (
+                <button
+                    type="button"
+                    className="mt-1 text-left text-xs font-semibold text-[#ef6a24]"
+                    onClick={() => setAdding(true)}
+                >
+                    Add if it is missing
+                </button>
+            )}
+        </Field>
+    );
+}
+
 export default function LeadsIndex({
     leads,
     people,
+    lists,
 }: {
     leads: Lead[];
     people: Person[];
+    lists: { sources: Choice[]; services: string[] };
 }) {
     const { catalog, auth } = usePage().props;
     const can = useCan('leads');
@@ -892,20 +990,15 @@ export default function LeadsIndex({
                                     {...form.register('estimated_value')}
                                 />
                             </Field>
-                            <Field label="Source">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('source')}
-                                >
-                                    {Object.entries(catalog.lead_sources).map(
-                                        ([key, label]) => (
-                                            <option key={key} value={key}>
-                                                {label}
-                                            </option>
-                                        ),
-                                    )}
-                                </select>
-                            </Field>
+                            <AddableChoice
+                                label="Source"
+                                kind="source"
+                                value={String(form.watch('source') ?? '')}
+                                options={lists.sources}
+                                onChange={(next) =>
+                                    form.setValue('source', next)
+                                }
+                            />
                             <Field label="Stage">
                                 <select
                                     className={controlClass}
@@ -949,12 +1042,18 @@ export default function LeadsIndex({
                                     {...form.register('request_category')}
                                 />
                             </Field>
-                            <Field label="Service">
-                                <Input
-                                    placeholder="BIS CRS, WPC ETA, EPR"
-                                    {...form.register('project_type')}
-                                />
-                            </Field>
+                            <AddableChoice
+                                label="Service they require"
+                                kind="service"
+                                value={String(form.watch('project_type') ?? '')}
+                                options={lists.services.map((service) => ({
+                                    value: service,
+                                    label: service,
+                                }))}
+                                onChange={(next) =>
+                                    form.setValue('project_type', next)
+                                }
+                            />
                             <Field label="WhatsApp">
                                 <Input {...form.register('whatsapp')} />
                             </Field>
