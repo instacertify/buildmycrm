@@ -67,9 +67,11 @@ class MeridianSeeder extends Seeder
         ];
 
         $users = [];
+        $manager = null;
+        $reports = [];
 
         foreach ($rows as [$key, $name, $email, $role, $title, $hours, $accent]) {
-            $users[$key] = User::factory()->create([
+            $user = User::factory()->create([
                 'name' => $name,
                 'email' => $email,
                 'role' => $role,
@@ -79,6 +81,21 @@ class MeridianSeeder extends Seeder
                 'accent' => $accent,
                 'email_verified_at' => now(),
             ]);
+            $users[$key] = $user;
+
+            if ($key === 'arjun') {
+                $manager = $user;
+            }
+
+            if (in_array($key, ['kavya', 'nisha', 'dev'], true)) {
+                $reports[] = $user;
+            }
+        }
+
+        if ($manager instanceof User) {
+            foreach ($reports as $report) {
+                $report->update(['manager_id' => $manager->id]);
+            }
         }
 
         return $users;

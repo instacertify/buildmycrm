@@ -67,6 +67,27 @@ type BenchItem = {
     due: string | null;
     href?: string;
 };
+type AttributionPerson = {
+    id: number;
+    name: string;
+    title: string | null;
+    tests: number;
+    test_value: number;
+    customers: number;
+    accepted_value: number;
+    won: number;
+};
+type AttributionTeam = {
+    id: number | null;
+    name: string;
+    title: string | null;
+    tests: number;
+    test_value: number;
+    customers: number;
+    accepted_value: number;
+    won: number;
+    people: AttributionPerson[];
+};
 type BenchPerson = {
     id: number;
     name: string;
@@ -86,6 +107,7 @@ export default function Dashboard({
     reminders,
     activity,
     bench,
+    attribution,
     canDispatch,
 }: {
     metrics: {
@@ -108,6 +130,7 @@ export default function Dashboard({
     reminders: Reminder[];
     activity: Activity[];
     bench: BenchPerson[];
+    attribution: AttributionTeam[];
     canDispatch: boolean;
 }) {
     const { auth, catalog } = usePage().props;
@@ -125,7 +148,7 @@ export default function Dashboard({
             <Page
                 eyebrow="Desk"
                 title={`${auth.user?.name?.split(' ')[0] ?? 'Hello'}, here is the desk.`}
-                description="Pipeline, laboratory work, collections and the files that need a person today."
+                description="Laboratories run the tests. The desk shows who is handling them and who brought the business."
                 actions={
                     <>
                         {canFinance.write ? (
@@ -319,6 +342,112 @@ export default function Dashboard({
                     </div>
                 </Panel>
 
+                {attribution.length > 0 ? (
+                    <Panel className="p-4">
+                        <p className="text-sm font-semibold">
+                            Who is handling the work
+                        </p>
+                        <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+                            The laboratory runs the test. These figures are the
+                            operations person on the file, rolled up to their
+                            team manager, and the customers, accepted
+                            quotations, and won leads on that person's name.
+                        </p>
+                        <div className="mt-5 grid gap-4">
+                            {attribution.map((team) => (
+                                <section
+                                    key={team.name}
+                                    className="rounded-xl border border-[#e6e8ec] bg-white p-4"
+                                >
+                                    <div className="flex flex-wrap items-end justify-between gap-3">
+                                        <div>
+                                            <p className="text-sm font-semibold">
+                                                {team.name}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {team.title ?? 'Team manager'}
+                                            </p>
+                                        </div>
+                                        <p className="text-sm text-[#5c6570]">
+                                            {team.tests} open tests ·{' '}
+                                            {inr(team.test_value)} ·{' '}
+                                            {team.customers} customers ·{' '}
+                                            {inr(team.accepted_value)} accepted
+                                            · {team.won} won leads
+                                        </p>
+                                    </div>
+                                    <div className="mt-4 overflow-x-auto">
+                                        <table className="w-full min-w-[640px] text-left text-sm">
+                                            <thead>
+                                                <tr className="border-b border-[#e6e8ec] text-xs text-[#5c6570]">
+                                                    <th className="py-2 pr-3 font-medium">
+                                                        Person
+                                                    </th>
+                                                    <th className="py-2 pr-3 font-medium">
+                                                        Open tests
+                                                    </th>
+                                                    <th className="py-2 pr-3 font-medium">
+                                                        On those tests
+                                                    </th>
+                                                    <th className="py-2 pr-3 font-medium">
+                                                        Customers
+                                                    </th>
+                                                    <th className="py-2 pr-3 font-medium">
+                                                        Accepted business
+                                                    </th>
+                                                    <th className="py-2 font-medium">
+                                                        Won leads
+                                                    </th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {team.people.map((person) => (
+                                                    <tr
+                                                        key={person.id}
+                                                        className="border-b border-[#e6e8ec] last:border-0"
+                                                    >
+                                                        <td className="py-2 pr-3">
+                                                            <span className="font-medium">
+                                                                {person.name}
+                                                            </span>
+                                                            {person.title ? (
+                                                                <span className="block text-xs text-[#5c6570]">
+                                                                    {
+                                                                        person.title
+                                                                    }
+                                                                </span>
+                                                            ) : null}
+                                                        </td>
+                                                        <td className="py-2 pr-3 tabular-nums">
+                                                            {person.tests}
+                                                        </td>
+                                                        <td className="py-2 pr-3 tabular-nums">
+                                                            {inr(
+                                                                person.test_value,
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2 pr-3 tabular-nums">
+                                                            {person.customers}
+                                                        </td>
+                                                        <td className="py-2 pr-3 tabular-nums">
+                                                            {inr(
+                                                                person.accepted_value,
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2 tabular-nums">
+                                                            {person.won}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            ))}
+                        </div>
+                    </Panel>
+                ) : null}
+
                 <Panel className="p-4">
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         <div>
@@ -326,8 +455,8 @@ export default function Dashboard({
                                 Who is on a test
                             </p>
                             <p className="text-xs text-muted-foreground">
-                                Open laboratory work and tasks, by the person
-                                carrying them.
+                                The laboratory runs the test. These are the
+                                people handling the file.
                             </p>
                         </div>
                         <Button asChild variant="outline" size="sm">
@@ -565,6 +694,9 @@ export default function Dashboard({
                     </Panel>
                     <Panel className="p-4">
                         <p className="text-sm font-semibold">Laboratory load</p>
+                        <p className="text-xs text-muted-foreground">
+                            Open tests the laboratory is running.
+                        </p>
                         <div className="mt-3 space-y-3">
                             {labs.map((lab) => (
                                 <div key={lab.id}>

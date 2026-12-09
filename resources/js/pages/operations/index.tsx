@@ -64,7 +64,7 @@ export default function OperationsIndex({
             <Page
                 eyebrow="Company"
                 title={heading}
-                description="Sales, tests, and project tasks stay with the person who owns them. A manager sees the people mapped to them."
+                description="The laboratory runs the test. This is the person handling the file, the team manager they report to, and the business on their name."
             >
                 {team.length > 1 ? (
                     <div

@@ -47,6 +47,8 @@ type Order = {
     standard?: { code: string; title: string } | null;
     lab?: { name: string; city: string } | null;
     owner?: { name: string } | null;
+    handler?: string | null;
+    team_manager?: string | null;
     ask_url?: string | null;
     product_name?: string | null;
     product_received?: boolean;
@@ -155,6 +157,16 @@ export default function TestingIndex({
                 accessorFn: (row) => row.lab?.name ?? '',
             },
             {
+                id: 'handler',
+                header: 'Handled by',
+                accessorFn: (row) => row.handler ?? '',
+            },
+            {
+                id: 'team_manager',
+                header: 'Team manager',
+                accessorFn: (row) => row.team_manager ?? '',
+            },
+            {
                 accessorKey: 'status',
                 header: 'Status',
                 cell: ({ row }) => (
@@ -251,7 +263,7 @@ export default function TestingIndex({
             <Page
                 eyebrow="Laboratory"
                 title="Testing"
-                description="A test belongs to the client's project. Pick the standard, then a laboratory that runs it. The cheapest price and the shortest lead time are marked."
+                description="The laboratory runs the test. This list shows the person handling the file and the team manager they report to. Pick the standard, then a laboratory. The cheapest price and the shortest lead time are marked."
                 actions={
                     can.write ? (
                         <Button type="button" onClick={() => setOpen(true)}>
@@ -553,9 +565,9 @@ export default function TestingIndex({
                                     {...form.register('due_on')}
                                 />
                             </Field>
-                            <Field label="Owner">
+                            <Field label="Handled by">
                                 <SearchSelect
-                                    placeholder="Search owner"
+                                    placeholder="Search who handles this test"
                                     value={fieldValue(form.watch('owner_id'))}
                                     options={people.map((person) => ({
                                         value: String(person.id),
