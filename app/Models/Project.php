@@ -128,6 +128,14 @@ class Project extends Model
     }
 
     /**
+     * @return HasMany<DocumentRequest, $this>
+     */
+    public function documentRequests(): HasMany
+    {
+        return $this->hasMany(DocumentRequest::class);
+    }
+
+    /**
      * @return HasMany<ProjectPart, $this>
      */
     public function parts(): HasMany

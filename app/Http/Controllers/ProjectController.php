@@ -102,6 +102,9 @@ class ProjectController extends Controller
             'testOrders.lab:id,name',
             'samples:id,project_id,code,description,status',
             'certifications:id,project_id,code,scheme,product,stage',
+            'documentRequests.items',
+            'documentRequests.certification:id,code,scheme',
+            'documentRequests.testOrder:id,code',
             'parts',
         ]);
         $entries = $project->timeEntries()->with('user:id,name')->orderByDesc('worked_on')->orderByDesc('id')->get();
