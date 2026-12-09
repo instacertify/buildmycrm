@@ -44,6 +44,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('search', [SearchController::class, 'index'])->name('search');
     Route::post('reminders/dispatch', [ReminderController::class, 'store'])->name('reminders.dispatch');
 
+    Route::get('leads/lookup', [LeadController::class, 'lookup'])->name('leads.lookup');
     Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
     Route::post('leads/options', [LeadController::class, 'storeOption'])->name('leads.options');
     Route::post('leads', [LeadController::class, 'store'])->name('leads.store');
@@ -53,6 +54,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
     Route::post('leads/{lead}/quote', [LeadController::class, 'quote'])->name('leads.quote');
 
+    Route::get('customers/lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
     Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
     Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');

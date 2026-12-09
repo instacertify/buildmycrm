@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $subject
  * @property string|null $service_name
  * @property string|null $certification_type
+ * @property list<array{section: string, name: string}>|null $quoted_services
  * @property string|null $timeline
  * @property array<string, string>|null $sections
  * @property string|null $notes
@@ -54,7 +55,7 @@ class Quotation extends Model
 {
     protected $fillable = [
         'number', 'customer_id', 'project_id', 'quotation_template_id', 'lead_id', 'work_category_id', 'owner_id', 'status', 'issue_date', 'valid_until',
-        'subject', 'service_name', 'certification_type', 'timeline', 'sections', 'notes', 'terms', 'subtotal', 'tax_rate', 'tax_amount', 'total',
+        'subject', 'service_name', 'certification_type', 'quoted_services', 'timeline', 'sections', 'notes', 'terms', 'subtotal', 'tax_rate', 'tax_amount', 'total',
         'currency', 'exchange_rate',
         'place_of_supply', 'gst_code', 'supply_kind',
         'cgst_rate', 'sgst_rate', 'igst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount',
@@ -89,6 +90,7 @@ class Quotation extends Model
             'total' => 'decimal:2',
             'exchange_rate' => 'decimal:4',
             'sections' => 'array',
+            'quoted_services' => 'array',
             'shared_at' => 'datetime',
             'decided_at' => 'datetime',
         ];

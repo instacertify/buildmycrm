@@ -13,6 +13,7 @@ import {
     statusColor,
 } from '@/components/meridian/board-ui';
 import { DataTable } from '@/components/meridian/data-table';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import {
     CaptureBlock,
     Field,
@@ -29,7 +30,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
+import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Lead = {
@@ -81,7 +82,6 @@ function ListedChoice({
     kind,
     value,
     options,
-    required = false,
     allowEmpty = false,
     emptyLabel = 'Select',
     error,
@@ -124,19 +124,13 @@ function ListedChoice({
 
     return (
         <Field label={label} error={error}>
-            <select
-                className={controlClass}
-                required={required}
+            <SearchSelect
                 value={value}
-                onChange={(event) => onChange(event.target.value)}
-            >
-                {allowEmpty ? <option value="">{emptyLabel}</option> : null}
-                {options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </select>
+                placeholder={`Search ${label.toLowerCase()}`}
+                emptyLabel={allowEmpty ? emptyLabel : undefined}
+                options={options}
+                onChange={onChange}
+            />
             {adding ? (
                 <div className="mt-2 flex gap-2">
                     <Input
@@ -1052,33 +1046,32 @@ export default function LeadsIndex({
                                 }
                             />
                             <Field label="Stage">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('stage')}
-                                >
-                                    {Object.entries(catalog.lead_stages).map(
-                                        ([key, label]) => (
-                                            <option key={key} value={key}>
-                                                {label}
-                                            </option>
-                                        ),
-                                    )}
-                                </select>
+                                <SearchSelect
+                                    placeholder="Search stage"
+                                    value={form.watch('stage')}
+                                    options={Object.entries(
+                                        catalog.lead_stages,
+                                    ).map(([value, label]) => ({
+                                        value,
+                                        label,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('stage', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Owner">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('owner_id')}
-                                >
-                                    {people.map((person) => (
-                                        <option
-                                            key={person.id}
-                                            value={person.id}
-                                        >
-                                            {person.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    placeholder="Search owner"
+                                    value={fieldValue(form.watch('owner_id'))}
+                                    options={people.map((person) => ({
+                                        value: String(person.id),
+                                        label: person.name,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('owner_id', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Follow-up">
                                 <Input

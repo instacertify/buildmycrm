@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { statusColor } from '@/components/meridian/board-ui';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import { CaptureBlock, Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, useCan } from '@/lib/crm';
+import { formatDate, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Cert = {
@@ -186,27 +187,35 @@ export default function CertificationsIndex({
                             columns={false}
                         >
                             <Field label="Customer">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('customer_id')}
-                                >
-                                    {customers.map((customer) => (
-                                        <option
-                                            key={customer.id}
-                                            value={customer.id}
-                                        >
-                                            {customer.brand_name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    searchUrl="/customers/lookup"
+                                    placeholder="Search the customer record"
+                                    value={fieldValue(
+                                        form.watch('customer_id'),
+                                    )}
+                                    options={customers
+                                        .filter(
+                                            (item) =>
+                                                String(item.id) ===
+                                                String(
+                                                    form.watch('customer_id'),
+                                                ),
+                                        )
+                                        .map((item) => ({
+                                            value: String(item.id),
+                                            label: item.brand_name,
+                                        }))}
+                                    onChange={(next) =>
+                                        form.setValue('customer_id', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Project for this client">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('project_id')}
-                                >
-                                    <option value="">None yet</option>
-                                    {projects
+                                <SearchSelect
+                                    placeholder="Search projects"
+                                    emptyLabel="None yet"
+                                    value={fieldValue(form.watch('project_id'))}
+                                    options={projects
                                         .filter(
                                             (project) =>
                                                 project.customer_id ===
@@ -214,15 +223,14 @@ export default function CertificationsIndex({
                                                     form.watch('customer_id'),
                                                 ),
                                         )
-                                        .map((project) => (
-                                            <option
-                                                key={project.id}
-                                                value={project.id}
-                                            >
-                                                {project.code} · {project.name}
-                                            </option>
-                                        ))}
-                                </select>
+                                        .map((project) => ({
+                                            value: String(project.id),
+                                            label: `${project.code} · ${project.name}`,
+                                        }))}
+                                    onChange={(next) =>
+                                        form.setValue('project_id', next)
+                                    }
+                                />
                             </Field>
                         </CaptureBlock>
                         <CaptureBlock
@@ -231,11 +239,16 @@ export default function CertificationsIndex({
                             columns={false}
                         >
                             <Field label="Scheme">
-                                <select
-                                    className={controlClass}
+                                <SearchSelect
+                                    placeholder="Search schemes"
                                     value={chosen}
-                                    onChange={(event) => {
-                                        const next = event.target.value;
+                                    options={Object.entries(
+                                        catalog.cert_schemes,
+                                    ).map(([value, item]) => ({
+                                        value,
+                                        label: item.label,
+                                    }))}
+                                    onChange={(next) => {
                                         const lists =
                                             catalog.service_documents[next] ??
                                             {};
@@ -254,33 +267,20 @@ export default function CertificationsIndex({
                                                 'documents',
                                         );
                                     }}
-                                >
-                                    {Object.entries(catalog.cert_schemes).map(
-                                        ([key, item]) => (
-                                            <option key={key} value={key}>
-                                                {item.label}
-                                            </option>
-                                        ),
-                                    )}
-                                </select>
+                                />
                             </Field>
                             <Field label="Service">
-                                <select
-                                    className={controlClass}
+                                <SearchSelect
+                                    placeholder="Search services"
                                     value={subtype}
-                                    onChange={(event) =>
-                                        form.setValue(
-                                            'subtype',
-                                            event.target.value,
-                                        )
+                                    options={subtypes.map((key) => ({
+                                        value: key,
+                                        label: key,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('subtype', next)
                                     }
-                                >
-                                    {subtypes.map((key) => (
-                                        <option key={key} value={key}>
-                                            {key}
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                                 <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                                     {documentList.map((name) => (
                                         <li key={name}>{name}</li>
@@ -294,34 +294,33 @@ export default function CertificationsIndex({
                                 <Input {...form.register('product')} />
                             </Field>
                             <Field label="Stage">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('stage')}
-                                >
-                                    {Object.entries(
+                                <SearchSelect
+                                    placeholder="Search stage"
+                                    value={form.watch('stage')}
+                                    options={Object.entries(
                                         catalog.cert_schemes[chosen]?.stages ??
                                             {},
-                                    ).map(([key, label]) => (
-                                        <option key={key} value={key}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </select>
+                                    ).map(([value, label]) => ({
+                                        value,
+                                        label,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('stage', next)
+                                    }
+                                />
                             </Field>
                             <Field label="Owner">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('owner_id')}
-                                >
-                                    {people.map((person) => (
-                                        <option
-                                            key={person.id}
-                                            value={person.id}
-                                        >
-                                            {person.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    placeholder="Search owner"
+                                    value={fieldValue(form.watch('owner_id'))}
+                                    options={people.map((person) => ({
+                                        value: String(person.id),
+                                        label: person.name,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('owner_id', next)
+                                    }
+                                />
                             </Field>
                         </CaptureBlock>
                         <Button type="submit">Open file</Button>

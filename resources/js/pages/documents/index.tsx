@@ -5,6 +5,7 @@ import {
     MonthGrid,
     ProgressBar,
 } from '@/components/meridian/board-ui';
+import { SearchSelect } from '@/components/meridian/search-select';
 import {
     Field,
     Page,
@@ -100,6 +101,7 @@ export default function DocumentsIndex({
         params?.get('certification') || '',
     );
     const [testId, setTestId] = useState(params?.get('test') || '');
+    const [projectId, setProjectId] = useState(params?.get('project') || '');
     const [checklist, setChecklist] = useState(
         linesFor(catalog.service_documents, initialScheme, initialSubtype),
     );
@@ -401,57 +403,55 @@ export default function DocumentsIndex({
                             onSubmit={create}
                         >
                             <Field label="Customer">
-                                <select
+                                <SearchSelect
+                                    searchUrl="/customers/lookup"
                                     name="customer_id"
-                                    className={controlClass}
-                                    required
+                                    placeholder="Search the customer record"
                                     value={customerId}
-                                    onChange={(event) => {
-                                        setCustomerId(event.target.value);
+                                    options={customers
+                                        .filter(
+                                            (item) =>
+                                                String(item.id) === customerId,
+                                        )
+                                        .map((item) => ({
+                                            value: String(item.id),
+                                            label: item.brand_name,
+                                        }))}
+                                    onChange={(next) => {
+                                        setCustomerId(next);
                                         setCertificationId('');
+                                        setProjectId('');
                                     }}
-                                >
-                                    {customers.map((customer) => (
-                                        <option
-                                            key={customer.id}
-                                            value={customer.id}
-                                        >
-                                            {customer.brand_name}
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                             </Field>
                             <Field label="Test">
-                                <select
-                                    className={controlClass}
+                                <SearchSelect
+                                    placeholder="Search tests"
+                                    emptyLabel="Not tied to a test"
                                     value={testId}
-                                    onChange={(event) =>
-                                        setTestId(event.target.value)
-                                    }
-                                >
-                                    <option value="">Not tied to a test</option>
-                                    {tests
+                                    options={tests
                                         .filter(
                                             (test) =>
                                                 String(test.customer_id) ===
                                                 customerId,
                                         )
-                                        .map((test) => (
-                                            <option
-                                                key={test.id}
-                                                value={test.id}
-                                            >
-                                                {test.code}
-                                            </option>
-                                        ))}
-                                </select>
+                                        .map((test) => ({
+                                            value: String(test.id),
+                                            label: test.code,
+                                        }))}
+                                    onChange={setTestId}
+                                />
                             </Field>
                             <Field label="Certification">
-                                <select
-                                    className={controlClass}
+                                <SearchSelect
+                                    placeholder="Search files"
+                                    emptyLabel="Not tied to a file yet"
                                     value={certificationId}
-                                    onChange={(event) => {
-                                        const next = event.target.value;
+                                    options={openCertifications.map((file) => ({
+                                        value: String(file.id),
+                                        label: `${file.code} · ${file.scheme} ${file.subtype} · ${file.product}`,
+                                    }))}
+                                    onChange={(next) => {
                                         setCertificationId(next);
                                         const file = certifications.find(
                                             (item) => String(item.id) === next,
@@ -469,24 +469,19 @@ export default function DocumentsIndex({
                                             ),
                                         );
                                     }}
-                                >
-                                    <option value="">
-                                        Not tied to a file yet
-                                    </option>
-                                    {openCertifications.map((file) => (
-                                        <option key={file.id} value={file.id}>
-                                            {file.code} · {file.scheme}{' '}
-                                            {file.subtype} · {file.product}
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                             </Field>
                             <Field label="Template">
-                                <select
-                                    className={controlClass}
+                                <SearchSelect
+                                    placeholder="Search templates"
                                     value={scheme}
-                                    onChange={(event) => {
-                                        const next = event.target.value;
+                                    options={Object.entries(
+                                        catalog.cert_schemes,
+                                    ).map(([value, item]) => ({
+                                        value,
+                                        label: item.label,
+                                    }))}
+                                    onChange={(next) => {
                                         const nextSubtype =
                                             Object.keys(
                                                 catalog.service_documents[
@@ -503,60 +498,46 @@ export default function DocumentsIndex({
                                             ),
                                         );
                                     }}
-                                >
-                                    {Object.entries(catalog.cert_schemes).map(
-                                        ([key, item]) => (
-                                            <option key={key} value={key}>
-                                                {item.label}
-                                            </option>
-                                        ),
-                                    )}
-                                </select>
+                                />
                             </Field>
                             <Field label="Template kind">
-                                <select
-                                    className={controlClass}
+                                <SearchSelect
+                                    placeholder="Search kinds"
                                     value={subtype}
-                                    onChange={(event) => {
-                                        setSubtype(event.target.value);
+                                    options={subtypes.map((key) => ({
+                                        value: key,
+                                        label: key,
+                                    }))}
+                                    onChange={(next) => {
+                                        setSubtype(next);
                                         setChecklist(
                                             linesFor(
                                                 catalog.service_documents,
                                                 scheme,
-                                                event.target.value,
+                                                next,
                                             ),
                                         );
                                     }}
-                                >
-                                    {subtypes.map((key) => (
-                                        <option key={key} value={key}>
-                                            {key}
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                             </Field>
                             <Field label="Project">
-                                <select
+                                <SearchSelect
                                     name="project_id"
-                                    className={controlClass}
-                                    defaultValue={params?.get('project') || ''}
-                                >
-                                    <option value="">None</option>
-                                    {projects
+                                    placeholder="Search projects"
+                                    emptyLabel="None"
+                                    value={projectId}
+                                    options={projects
                                         .filter(
                                             (project) =>
                                                 String(project.customer_id) ===
                                                 customerId,
                                         )
-                                        .map((project) => (
-                                            <option
-                                                key={project.id}
-                                                value={project.id}
-                                            >
-                                                {project.code} · {project.name}
-                                            </option>
-                                        ))}
-                                </select>
+                                        .map((project) => ({
+                                            value: String(project.id),
+                                            label: `${project.code} · ${project.name}`,
+                                        }))}
+                                    onChange={setProjectId}
+                                />
                             </Field>
                             <Field label="Title">
                                 <input

@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { StatusCell } from '@/components/meridian/board-ui';
 import { DataTable } from '@/components/meridian/data-table';
+import { fieldValue, SearchSelect } from '@/components/meridian/search-select';
 import { CaptureBlock, Field, Page, Panel } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,7 +17,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { controlClass, formatDate, inr, useCan } from '@/lib/crm';
+import { formatDate, inr, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Offer = {
@@ -330,27 +331,37 @@ export default function TestingIndex({
                             columns={false}
                         >
                             <Field label="Customer this test is for">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('customer_id')}
-                                >
-                                    {customers.map((customer) => (
-                                        <option
-                                            key={customer.id}
-                                            value={customer.id}
-                                        >
-                                            {customer.brand_name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    searchUrl="/customers/lookup"
+                                    placeholder="Search the customer record"
+                                    value={fieldValue(
+                                        form.watch('customer_id'),
+                                    )}
+                                    options={customers
+                                        .filter(
+                                            (item) =>
+                                                String(item.id) ===
+                                                String(
+                                                    form.watch('customer_id'),
+                                                ),
+                                        )
+                                        .map((item) => ({
+                                            value: String(item.id),
+                                            label: item.brand_name,
+                                        }))}
+                                    onChange={(next) =>
+                                        form.setValue('customer_id', next, {
+                                            shouldValidate: true,
+                                        })
+                                    }
+                                />
                             </Field>
                             <Field label="Project for this client">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('project_id')}
-                                >
-                                    <option value="">None</option>
-                                    {projects
+                                <SearchSelect
+                                    placeholder="Search projects"
+                                    emptyLabel="None"
+                                    value={fieldValue(form.watch('project_id'))}
+                                    options={projects
                                         .filter(
                                             (project) =>
                                                 project.customer_id ===
@@ -358,15 +369,14 @@ export default function TestingIndex({
                                                     form.watch('customer_id'),
                                                 ),
                                         )
-                                        .map((project) => (
-                                            <option
-                                                key={project.id}
-                                                value={project.id}
-                                            >
-                                                {project.code} · {project.name}
-                                            </option>
-                                        ))}
-                                </select>
+                                        .map((project) => ({
+                                            value: String(project.id),
+                                            label: `${project.code} · ${project.name}`,
+                                        }))}
+                                    onChange={(next) =>
+                                        form.setValue('project_id', next)
+                                    }
+                                />
                             </Field>
                         </CaptureBlock>
                         <CaptureBlock
@@ -375,64 +385,61 @@ export default function TestingIndex({
                             columns={false}
                         >
                             <Field label="Standard">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('standard_id')}
-                                    onChange={(event) => {
+                                <SearchSelect
+                                    placeholder="Search standards"
+                                    value={fieldValue(
+                                        form.watch('standard_id'),
+                                    )}
+                                    options={standards.map((offer) => ({
+                                        value: String(offer.standard_id),
+                                        label: `${offer.standard_code} · ${offer.standard_title}`,
+                                    }))}
+                                    onChange={(next) => {
                                         form.setValue(
                                             'standard_id',
-                                            Number(event.target.value),
+                                            Number(next),
                                         );
-                                        const next = offers
+                                        const cheapest = offers
                                             .filter(
                                                 (offer) =>
                                                     offer.standard_id ===
-                                                    Number(event.target.value),
+                                                    Number(next),
                                             )
                                             .sort(
                                                 (a, b) => a.price - b.price,
                                             )[0];
-                                        if (next) {
+                                        if (cheapest) {
                                             form.setValue(
                                                 'lab_id',
-                                                next.lab_id,
+                                                cheapest.lab_id,
                                             );
                                             form.setValue(
                                                 'quoted_price',
-                                                next.price,
+                                                cheapest.price,
                                             );
                                             form.setValue(
                                                 'due_on',
-                                                leadDate(next.tat_days),
+                                                leadDate(cheapest.tat_days),
                                             );
                                         }
                                     }}
-                                >
-                                    {standards.map((offer) => (
-                                        <option
-                                            key={offer.standard_id}
-                                            value={offer.standard_id}
-                                        >
-                                            {offer.standard_code} ·{' '}
-                                            {offer.standard_title}
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                             </Field>
                             <Field label="Laboratory">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('lab_id')}
-                                    onChange={(event) => {
+                                <SearchSelect
+                                    placeholder="Search laboratories"
+                                    emptyLabel="Select a laboratory"
+                                    value={fieldValue(form.watch('lab_id'))}
+                                    options={choices.map((offer) => ({
+                                        value: String(offer.lab_id),
+                                        label: `${offer.lab_name} · ${inr(offer.price)} · ${offer.tat_days} days`,
+                                    }))}
+                                    onChange={(next) => {
                                         const offer = choices.find(
                                             (item) =>
-                                                item.lab_id ===
-                                                Number(event.target.value),
+                                                item.lab_id === Number(next),
                                         );
-                                        form.setValue(
-                                            'lab_id',
-                                            Number(event.target.value),
-                                        );
+                                        form.setValue('lab_id', Number(next));
                                         if (offer) {
                                             form.setValue(
                                                 'quoted_price',
@@ -444,19 +451,7 @@ export default function TestingIndex({
                                             );
                                         }
                                     }}
-                                >
-                                    <option value="">Select</option>
-                                    {choices.map((offer) => (
-                                        <option
-                                            key={offer.id}
-                                            value={offer.lab_id}
-                                        >
-                                            {offer.lab_name} ·{' '}
-                                            {inr(offer.price)} ·{' '}
-                                            {offer.tat_days} days
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                             </Field>
                             <div className="grid gap-2">
                                 <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
@@ -559,19 +554,17 @@ export default function TestingIndex({
                                 />
                             </Field>
                             <Field label="Owner">
-                                <select
-                                    className={controlClass}
-                                    {...form.register('owner_id')}
-                                >
-                                    {people.map((person) => (
-                                        <option
-                                            key={person.id}
-                                            value={person.id}
-                                        >
-                                            {person.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <SearchSelect
+                                    placeholder="Search owner"
+                                    value={fieldValue(form.watch('owner_id'))}
+                                    options={people.map((person) => ({
+                                        value: String(person.id),
+                                        label: person.name,
+                                    }))}
+                                    onChange={(next) =>
+                                        form.setValue('owner_id', next)
+                                    }
+                                />
                             </Field>
                         </CaptureBlock>
                         <label className="flex items-center gap-2 text-sm">

@@ -4,6 +4,7 @@ import { Building2, FilePlus2, FolderKanban } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { StageChevronBar, StatusCell } from '@/components/meridian/board-ui';
+import { SearchSelect } from '@/components/meridian/search-select';
 import { Field, Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -426,26 +427,19 @@ export default function LeadShow({
                             {can.write ? (
                                 <>
                                     <Field label="Owner">
-                                        <select
-                                            className={controlClass}
-                                            value={lead.owner_id}
-                                            onChange={(event) =>
+                                        <SearchSelect
+                                            placeholder="Search owner"
+                                            value={String(lead.owner_id)}
+                                            options={people.map((person) => ({
+                                                value: String(person.id),
+                                                label: person.name,
+                                            }))}
+                                            onChange={(next) =>
                                                 patch({
-                                                    owner_id: Number(
-                                                        event.target.value,
-                                                    ),
+                                                    owner_id: Number(next),
                                                 })
                                             }
-                                        >
-                                            {people.map((person) => (
-                                                <option
-                                                    key={person.id}
-                                                    value={person.id}
-                                                >
-                                                    {person.name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                        />
                                     </Field>
                                     <Field label="Next follow-up">
                                         <Input

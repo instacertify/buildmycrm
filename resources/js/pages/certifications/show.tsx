@@ -1,8 +1,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { StageChevronBar } from '@/components/meridian/board-ui';
+import { SearchSelect } from '@/components/meridian/search-select';
 import { Page, Panel, StatusPill } from '@/components/meridian/ui';
 import { Button } from '@/components/ui/button';
-import { controlClass, formatDate, inr, labelOf, useCan } from '@/lib/crm';
+import { formatDate, inr, labelOf, useCan } from '@/lib/crm';
 import type { Person } from '@/types/crm';
 
 type Step = { id: number; title: string; done: boolean; stage_key: string };
@@ -220,14 +221,20 @@ export default function CertificationShow({
                             label={labelOf(stages, certification.stage)}
                         />
                         {can.write ? (
-                            <select
-                                className={controlClass}
+                            <SearchSelect
+                                placeholder="Search stage"
                                 value={certification.stage}
-                                onChange={(event) =>
+                                options={Object.entries(stages).map(
+                                    ([value, label]) => ({
+                                        value,
+                                        label,
+                                    }),
+                                )}
+                                onChange={(next) =>
                                     router.patch(
                                         `/certifications/${certification.id}`,
                                         {
-                                            stage: event.target.value,
+                                            stage: next,
                                             application_no:
                                                 certification.application_no,
                                             authority: certification.authority,
@@ -242,13 +249,7 @@ export default function CertificationShow({
                                         },
                                     )
                                 }
-                            >
-                                {Object.entries(stages).map(([key, label]) => (
-                                    <option key={key} value={key}>
-                                        {label}
-                                    </option>
-                                ))}
-                            </select>
+                            />
                         ) : null}
                         <p>Application {certification.application_no ?? '—'}</p>
                         <p>Authority {certification.authority ?? '—'}</p>
