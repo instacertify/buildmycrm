@@ -25,7 +25,7 @@ export default function AppSidebarLayout({
             >
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 <ExchangePrompt />
-                {children}
+                <div className="desk-page min-w-0">{children}</div>
             </AppContent>
         </AppShell>
     );
