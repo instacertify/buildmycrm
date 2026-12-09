@@ -1569,6 +1569,22 @@ class MeridianOperationsTest extends TestCase
             'role' => 'director',
             'permissions' => User::preset('director'),
         ])->assertForbidden();
+
+        $this->assertTrue(auth()->attempt([
+            'email' => 'new.consultant@meridian.test',
+            'password' => 'password1',
+        ]));
+        auth()->logout();
+
+        $this->actingAs($created)->delete(route('people.destroy', $created))->assertForbidden();
+        $this->actingAs($director)->delete(route('people.destroy', $director))->assertForbidden();
+        $this->actingAs($director)->delete(route('people.destroy', $created))->assertRedirect();
+        $this->assertNull(User::query()->find($created->id));
+
+        $this->actingAs($director)->get(route('admin.people'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('admin/people'));
+        $this->actingAs($consultant)->get(route('admin.people'))->assertForbidden();
     }
 
     public function test_a_quote_uses_the_weekly_exchange_rate_for_a_foreign_currency(): void

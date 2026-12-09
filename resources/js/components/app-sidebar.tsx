@@ -16,6 +16,7 @@ import {
     ScanLine,
     Target,
     PenLine,
+    Shield,
     Users,
     Wallet,
     Workflow,
@@ -36,7 +37,7 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import type { NavItem } from '@/types';
 
-type Item = NavItem & { module: string; write?: boolean };
+type Item = NavItem & { module: string; write?: boolean; admin?: boolean };
 
 const groups: { label: string; items: Item[] }[] = [
     {
@@ -152,10 +153,22 @@ const groups: { label: string; items: Item[] }[] = [
             },
         ],
     },
+    {
+        label: 'Admin',
+        items: [
+            {
+                title: 'Accounts',
+                href: '/admin/people',
+                icon: Shield,
+                module: 'dashboard',
+                admin: true,
+            },
+        ],
+    },
 ];
 
 export function AppSidebar() {
-    const { abilities } = usePage().props;
+    const { abilities, auth } = usePage().props;
     const { isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
@@ -164,7 +177,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
-                            <Link href="/dashboard" prefetch>
+                            <Link href="/dashboard" prefetch data-desk-nav>
                                 <AppLogo inverse />
                             </Link>
                         </SidebarMenuButton>
@@ -174,6 +187,10 @@ export function AppSidebar() {
             <SidebarContent>
                 {groups.map((group) => {
                     const items = group.items.filter((item) => {
+                        if (item.admin) {
+                            return auth.user.role === 'director';
+                        }
+
                         const ability = abilities[item.module];
 
                         if (item.write) {
@@ -200,7 +217,11 @@ export function AppSidebar() {
                                             )}
                                             tooltip={{ children: item.title }}
                                         >
-                                            <Link href={item.href} prefetch>
+                                            <Link
+                                                href={item.href}
+                                                prefetch
+                                                data-desk-nav
+                                            >
                                                 {item.icon ? (
                                                     <item.icon />
                                                 ) : null}
