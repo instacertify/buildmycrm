@@ -1955,6 +1955,39 @@ class MeridianOperationsTest extends TestCase
         $this->assertNotNull($order->due_on);
     }
 
+    public function test_a_typed_format_that_is_missing_can_be_added_to_the_library(): void
+    {
+        $finance = User::factory()->create(['role' => 'finance']);
+        $consultant = User::factory()->create(['role' => 'consultant']);
+
+        $this->actingAs($consultant)->post(route('library.store'), [
+            'name' => 'Toy safety desk',
+            'kind' => 'testing',
+            'for_quote' => true,
+        ])->assertForbidden();
+
+        $this->actingAs($finance)->post(route('library.store'), [
+            'name' => '  Toy safety desk  ',
+            'kind' => 'testing',
+            'for_quote' => true,
+        ])->assertRedirect();
+
+        $template = QuotationTemplate::query()->where('name', 'Toy safety desk')->firstOrFail();
+        $this->assertSame('testing', $template->kind);
+        $this->assertTrue($template->customized);
+        $this->assertTrue($template->active);
+        $this->assertSame('Toy safety desk', $template->service_name);
+
+        $this->actingAs($finance)->post(route('library.store'), [
+            'name' => 'toy safety desk',
+            'kind' => 'consulting',
+            'for_quote' => true,
+        ])->assertRedirect();
+
+        $this->assertSame(1, QuotationTemplate::query()->where('service_name', 'Toy safety desk')->count());
+        $this->assertSame('testing', $template->fresh()?->kind);
+    }
+
     public function test_the_admin_sees_who_handles_testing_and_who_brought_the_business(): void
     {
         $director = User::factory()->create(['role' => 'director', 'name' => 'Desk Admin']);

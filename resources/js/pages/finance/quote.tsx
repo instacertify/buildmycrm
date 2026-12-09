@@ -440,6 +440,12 @@ export default function QuotePage({
     const matchingTemplates = useMemo(() => {
         const needle = formatQuery.trim().toLowerCase();
         return templates.filter((item) => {
+            const exact = needle !== '' && item.name.toLowerCase() === needle;
+
+            if (exact) {
+                return true;
+            }
+
             if (formatKind !== 'all' && item.kind !== formatKind) return false;
             if (!needle) return true;
             return [item.name, item.family ?? '', item.standard ?? '']
@@ -448,6 +454,60 @@ export default function QuotePage({
                 .includes(needle);
         });
     }, [templates, formatKind, formatQuery]);
+
+    const formatOffer = useMemo(() => {
+        const typed = formatQuery.trim();
+
+        if (typed === '') {
+            return '';
+        }
+
+        const taken = templates.some(
+            (item) => item.name.toLowerCase() === typed.toLowerCase(),
+        );
+
+        return taken ? '' : typed.slice(0, 180);
+    }, [formatQuery, templates]);
+
+    function addFormat() {
+        if (formatOffer === '') {
+            return;
+        }
+
+        const kind = formatKind === 'all' ? 'consulting' : formatKind;
+
+        router.post(
+            '/library',
+            { name: formatOffer, kind, for_quote: true },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: (visit) => {
+                    const catalog = visit.props.templates;
+
+                    if (!Array.isArray(catalog)) {
+                        return;
+                    }
+
+                    const chosen = catalog.find(
+                        (item): item is LibraryTemplate =>
+                            typeof item === 'object' &&
+                            item !== null &&
+                            'name' in item &&
+                            typeof item.name === 'string' &&
+                            item.name.toLowerCase() ===
+                                formatOffer.toLowerCase(),
+                    );
+
+                    if (chosen) {
+                        applyFormat(chosen);
+                    }
+
+                    setFormatQuery('');
+                },
+            },
+        );
+    }
 
     function applyFormat(chosen: LibraryTemplate) {
         form.setValue('quotation_template_id', String(chosen.id));
@@ -817,7 +877,7 @@ export default function QuotePage({
                     </div>
                 ) : null}
 
-                {!locked && can.write && templates.length > 0 ? (
+                {!locked && can.write ? (
                     <Panel className="space-y-3 border-l-4 border-l-[#ef6a24] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-2">
@@ -869,12 +929,28 @@ export default function QuotePage({
                                 value={String(
                                     values.quotation_template_id ?? '',
                                 )}
-                                options={matchingTemplates.map((item) => ({
-                                    value: String(item.id),
-                                    label: item.name,
-                                    hint: `${item.kind}${item.timeline ? ` · ${item.timeline}` : ''}`,
-                                }))}
+                                options={[
+                                    ...matchingTemplates.map((item) => ({
+                                        value: String(item.id),
+                                        label: item.name,
+                                        hint: `${item.kind}${item.timeline ? ` · ${item.timeline}` : ''}`,
+                                    })),
+                                    ...(formatOffer
+                                        ? [
+                                              {
+                                                  value: '__new_format__',
+                                                  label: `Add “${formatOffer}” to the library`,
+                                              },
+                                          ]
+                                        : []),
+                                ]}
                                 onChange={(next) => {
+                                    if (next === '__new_format__') {
+                                        addFormat();
+
+                                        return;
+                                    }
+
                                     const chosen = templates.find(
                                         (item) => String(item.id) === next,
                                     );
@@ -884,6 +960,28 @@ export default function QuotePage({
                                 }}
                             />
                         </div>
+                        {formatOffer ? (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-[#ef6a24] bg-white px-3 py-2">
+                                <p className="text-sm">
+                                    “{formatOffer}” is not in the library. It
+                                    will be filed under{' '}
+                                    {formatKind === 'all' ||
+                                    formatKind === 'consulting'
+                                        ? 'consulting'
+                                        : formatKind === 'other'
+                                          ? 'something else'
+                                          : formatKind}
+                                    .
+                                </p>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={addFormat}
+                                >
+                                    Add it to the library
+                                </Button>
+                            </div>
+                        ) : null}
                     </Panel>
                 ) : null}
 

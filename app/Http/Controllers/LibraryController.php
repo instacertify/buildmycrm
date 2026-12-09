@@ -38,13 +38,37 @@ class LibraryController extends Controller
         ]);
     }
 
-    public function store(): RedirectResponse
+    public function store(Request $request): RedirectResponse
     {
         $this->authorizeModule('finance', true);
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'max:180'],
+            'kind' => ['nullable', 'in:consulting,testing,renewal,other'],
+            'for_quote' => ['nullable', 'boolean'],
+        ]);
+        $name = trim((string) ($data['name'] ?? ''));
+
+        if ($name === '') {
+            $name = 'New format';
+        }
+
+        $kind = $data['kind'] ?? 'consulting';
+        $existing = $this->named($name);
+
+        if ($existing instanceof QuotationTemplate) {
+            $this->toast($existing->name.' is already in the library.');
+
+            if ($request->boolean('for_quote')) {
+                return back();
+            }
+
+            return redirect()->route('library.show', ['template' => $existing, 'edit' => 1]);
+        }
 
         $template = QuotationTemplate::query()->create([
-            'name' => 'New format',
-            'kind' => 'consulting',
+            'name' => $name,
+            'kind' => $kind,
+            'service_name' => $name,
             'validity_days' => 30,
             'active' => true,
             'customized' => true,
@@ -52,9 +76,27 @@ class LibraryController extends Controller
             'cost_lines' => [],
             'test_lines' => [],
         ]);
+
+        if ($request->boolean('for_quote')) {
+            $this->toast($name.' was added to the library.');
+
+            return back();
+        }
+
         $this->toast('Format opened. Add the lines and the wording.');
 
         return redirect()->route('library.show', ['template' => $template, 'edit' => 1]);
+    }
+
+    private function named(string $name): ?QuotationTemplate
+    {
+        foreach (QuotationTemplate::query()->get(['id', 'name']) as $template) {
+            if (strcasecmp($template->name, $name) === 0) {
+                return $template;
+            }
+        }
+
+        return null;
     }
 
     public function show(Request $request, QuotationTemplate $template): Response
