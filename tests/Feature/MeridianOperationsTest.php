@@ -31,6 +31,7 @@ use App\Support\PriceBook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -1932,6 +1933,83 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame($standard->id, $order->standard_id);
         $this->assertSame('31000.00', $order->lab_cost);
         $this->assertNotNull($order->due_on);
+    }
+
+    public function test_a_lead_needs_a_company_and_a_name_and_can_add_a_missing_source_or_city(): void
+    {
+        $director = User::factory()->create(['role' => 'director']);
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => '',
+            'contact_name' => '',
+            'source' => 'inbound',
+            'stage' => 'new',
+            'estimated_value' => 0,
+            'owner_id' => $director->id,
+        ])->assertSessionHasErrors(['company', 'contact_name']);
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => 'Northwind',
+            'contact_name' => 'Reema Kapoor',
+            'source' => 'IndiaMart',
+            'stage' => 'new',
+            'estimated_value' => 1000,
+            'owner_id' => $director->id,
+            'city' => 'Gurugram',
+            'country' => 'India',
+            'project_type' => 'BIS CRS',
+        ])->assertSessionHasErrors('source');
+
+        $this->actingAs($director)->post(route('leads.options'), [
+            'kind' => 'source',
+            'name' => 'IndiaMart',
+        ])->assertRedirect();
+        $this->actingAs($director)->post(route('leads.options'), [
+            'kind' => 'city',
+            'name' => 'Sri City',
+        ])->assertRedirect();
+
+        $this->actingAs($director)->post(route('leads.store'), [
+            'company' => 'Northwind',
+            'contact_name' => 'Reema Kapoor',
+            'source' => 'IndiaMart',
+            'stage' => 'new',
+            'estimated_value' => 1000,
+            'owner_id' => $director->id,
+            'city' => 'Sri City',
+            'country' => 'India',
+            'project_type' => 'BIS CRS',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('leads', [
+            'company' => 'Northwind',
+            'contact_name' => 'Reema Kapoor',
+            'source' => 'IndiaMart',
+            'city' => 'Sri City',
+            'country' => 'India',
+            'project_type' => 'BIS CRS',
+        ]);
+
+        $this->actingAs($director)->get(route('leads.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('lists.sources', function (mixed $sources): bool {
+                    if (! $sources instanceof Collection) {
+                        return false;
+                    }
+
+                    return $sources->contains(function (mixed $source): bool {
+                        return is_array($source) && ($source['value'] ?? null) === 'IndiaMart';
+                    });
+                })
+                ->where('lists.cities', function (mixed $cities): bool {
+                    return $cities instanceof Collection
+                        && $cities->contains('Sri City')
+                        && $cities->contains('Gurugram');
+                })
+                ->where('lists.services', function (mixed $services): bool {
+                    return $services instanceof Collection && $services->contains('BIS CRS');
+                }));
     }
 
     public function test_a_template_sheet_is_shared_and_the_upload_is_saved_on_the_customer(): void
