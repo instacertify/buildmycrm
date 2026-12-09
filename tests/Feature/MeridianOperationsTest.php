@@ -1933,4 +1933,116 @@ class MeridianOperationsTest extends TestCase
         $this->assertSame('31000.00', $order->lab_cost);
         $this->assertNotNull($order->due_on);
     }
+
+    public function test_a_template_sheet_is_shared_and_the_upload_is_saved_on_the_customer(): void
+    {
+        Storage::fake('local');
+        $director = User::factory()->create(['role' => 'director']);
+        $customer = Customer::query()->create([
+            'code' => 'CUS-26-552',
+            'legal_name' => 'Harbor Appliances Private Limited',
+            'brand_name' => 'Harbor',
+            'status' => 'active',
+        ]);
+        $this->actingAs($director)->post(route('projects.store'), [
+            'customer_id' => $customer->id,
+            'name' => 'Adapter engagement',
+            'status' => 'active',
+            'priority' => 'medium',
+            'health' => 'on_track',
+            'owner_id' => $director->id,
+            'parts' => ['testing', 'certification'],
+        ])->assertRedirect();
+        $project = Project::query()->where('name', 'Adapter engagement')->firstOrFail();
+        $lab = Lab::query()->create([
+            'name' => 'Bharat Test House',
+            'code' => 'BTH-DOC',
+            'city' => 'Gurugram',
+            'active' => true,
+        ]);
+        $standard = Standard::query()->create([
+            'code' => 'IS 13252-1',
+            'title' => 'Information technology equipment safety',
+            'family' => 'Safety',
+            'scheme' => 'BIS',
+            'summary' => 'Safety of adapters.',
+        ]);
+        $order = TestOrder::query()->create([
+            'code' => 'TST-26-552',
+            'customer_id' => $customer->id,
+            'project_id' => $project->id,
+            'standard_id' => $standard->id,
+            'lab_id' => $lab->id,
+            'status' => 'intake',
+            'sample_condition' => 'pending',
+            'quoted_price' => 31000,
+            'lab_cost' => 29000,
+            'owner_id' => $director->id,
+        ]);
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $customer->id,
+            'project_id' => $project->id,
+            'test_order_id' => $order->id,
+            'title' => 'BIS CRS documents',
+            'category' => 'BIS CRS',
+            'items' => [
+                'GST registration certificate',
+                'Company PAN',
+                'Product specification and user manual',
+            ],
+        ])->assertRedirect();
+
+        $sheet = DocumentRequest::query()->where('test_order_id', $order->id)->firstOrFail();
+        $this->assertSame($customer->id, $sheet->customer_id);
+        $this->assertSame($project->id, $sheet->project_id);
+        $this->assertIsString($sheet->share_token);
+        $this->assertSame('sent', $sheet->status);
+
+        $this->get(route('documents.public', $sheet->share_token))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('sheet.customer', 'Harbor')
+                ->where('sheet.title', 'BIS CRS documents')
+                ->has('sheet.items', 3)
+                ->where('sheet.items.0.name', 'GST registration certificate'));
+
+        $item = $sheet->items()->where('name', 'GST registration certificate')->firstOrFail();
+        $this->post(route('documents.public.store', $sheet->share_token), [
+            'item_id' => $item->id,
+            'file' => UploadedFile::fake()->create('gst.pdf', 20, 'application/pdf'),
+        ])->assertRedirect();
+
+        $item->refresh();
+        $sheet->refresh();
+        $this->assertTrue($item->received);
+        $this->assertSame('gst.pdf', $item->file_name);
+        $this->assertNotNull($item->drive_node_id);
+        $this->assertSame('partial', $sheet->status);
+        $node = DriveNode::query()->find($item->drive_node_id);
+        $this->assertInstanceOf(DriveNode::class, $node);
+        $this->assertSame($customer->id, $node->customer_id);
+        $this->assertIsString($node->disk_path);
+        Storage::disk('local')->assertExists($node->disk_path);
+
+        $this->actingAs($director)->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('customer.document_requests.0.customer_id', $customer->id)
+                ->where('customer.document_requests.0.test_order_id', $order->id));
+
+        $this->actingAs($director)->get(route('projects.show', $project))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('project.document_requests.0.id', $sheet->id)
+                ->where('project.document_requests.0.items.0.received', true));
+
+        $this->actingAs($director)->post(route('documents.store'), [
+            'customer_id' => $customer->id,
+            'test_order_id' => $order->id,
+            'title' => 'Again',
+            'items' => ['Company PAN'],
+        ])->assertRedirect();
+        $this->assertSame(1, DocumentRequest::query()->where('test_order_id', $order->id)->count());
+    }
 }

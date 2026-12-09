@@ -20,6 +20,8 @@ type Item = {
     name: string;
     received: boolean;
     required: boolean;
+    file_name?: string | null;
+    drive_node_id?: number | null;
 };
 
 type RequestRow = {
@@ -30,6 +32,7 @@ type RequestRow = {
     category: string | null;
     due_on: string | null;
     notes: string | null;
+    share_url?: string | null;
     customer?: { id: number; brand_name: string } | null;
     project?: { code: string } | null;
     certification?: {
@@ -38,6 +41,7 @@ type RequestRow = {
         scheme: string;
         subtype: string | null;
     } | null;
+    test_order?: { id: number; code: string } | null;
     items: Item[];
 };
 type CertificationOption = {
@@ -64,27 +68,40 @@ export default function DocumentsIndex({
     requests,
     customers,
     projects,
+    tests,
     certifications,
 }: {
     requests: RequestRow[];
     customers: { id: number; brand_name: string }[];
     projects: { id: number; code: string; name: string; customer_id: number }[];
+    tests: {
+        id: number;
+        code: string;
+        customer_id: number;
+        project_id: number | null;
+    }[];
     certifications: CertificationOption[];
 }) {
     const { catalog } = usePage().props;
     const can = useCan('customers');
-    const initialCustomer =
+    const params =
         typeof window !== 'undefined'
-            ? new URLSearchParams(window.location.search).get('customer')
+            ? new URLSearchParams(window.location.search)
             : null;
+    const initialCustomer = params?.get('customer');
+    const initialScheme = params?.get('scheme') || 'BIS';
+    const initialSubtype = params?.get('subtype') || 'CRS';
     const [customerId, setCustomerId] = useState(
         initialCustomer || String(customers[0]?.id ?? ''),
     );
-    const [scheme, setScheme] = useState('BIS');
-    const [subtype, setSubtype] = useState('CRS');
-    const [certificationId, setCertificationId] = useState('');
+    const [scheme, setScheme] = useState(initialScheme);
+    const [subtype, setSubtype] = useState(initialSubtype);
+    const [certificationId, setCertificationId] = useState(
+        params?.get('certification') || '',
+    );
+    const [testId, setTestId] = useState(params?.get('test') || '');
     const [checklist, setChecklist] = useState(
-        linesFor(catalog.service_documents, 'BIS', 'CRS'),
+        linesFor(catalog.service_documents, initialScheme, initialSubtype),
     );
     const subtypes = Object.keys(
         catalog.service_documents[scheme] ?? {},
@@ -112,6 +129,7 @@ export default function DocumentsIndex({
             customer_id: customerId,
             project_id: data.get('project_id') || null,
             certification_id: certificationId || null,
+            test_order_id: testId || null,
             title: data.get('title'),
             category: `${scheme} ${subtype}`.trim(),
             due_on: data.get('due_on') || null,
@@ -126,7 +144,7 @@ export default function DocumentsIndex({
             <Page
                 eyebrow="Customers"
                 title="Document requests"
-                description="Checklists stay on the customer. Mark each paper as it arrives, and the customer record keeps what they provided."
+                description="Pick a template for the certification, test, or project. Share the link, and the customer's uploads stay on their record."
                 actions={
                     <Segmented
                         label="Document views"
@@ -207,6 +225,18 @@ export default function DocumentsIndex({
                                                                         }
                                                                     </Link>
                                                                 ) : null}
+                                                                {request.share_url ? (
+                                                                    <a
+                                                                        href={
+                                                                            request.share_url
+                                                                        }
+                                                                        className="mt-1 block text-xs font-medium text-[#0c2340] underline"
+                                                                    >
+                                                                        Customer
+                                                                        upload
+                                                                        link
+                                                                    </a>
+                                                                ) : null}
                                                             </div>
                                                             <p className="text-xs text-muted-foreground">
                                                                 {request.due_on
@@ -274,10 +304,23 @@ export default function DocumentsIndex({
                                                     : request.category
                                                       ? ` · ${request.category}`
                                                       : ''}
+                                                {request.test_order
+                                                    ? ` · ${request.test_order.code}`
+                                                    : ''}
                                                 {request.due_on
                                                     ? ` · due ${formatDate(request.due_on)}`
                                                     : ''}
                                             </p>
+                                            {request.share_url ? (
+                                                <p className="mt-1 text-xs">
+                                                    <a
+                                                        href={request.share_url}
+                                                        className="font-medium text-[#0c2340] underline"
+                                                    >
+                                                        Customer upload link
+                                                    </a>
+                                                </p>
+                                            ) : null}
                                         </div>
                                         <StatusPill
                                             value={request.status}
@@ -311,6 +354,22 @@ export default function DocumentsIndex({
                                                     >
                                                         {item.name}
                                                     </span>
+                                                    {item.file_name ? (
+                                                        <span className="text-xs text-muted-foreground">
+                                                            {item.drive_node_id ? (
+                                                                <a
+                                                                    href={`/drive/${item.drive_node_id}/download`}
+                                                                    className="underline"
+                                                                >
+                                                                    {
+                                                                        item.file_name
+                                                                    }
+                                                                </a>
+                                                            ) : (
+                                                                item.file_name
+                                                            )}
+                                                        </span>
+                                                    ) : null}
                                                 </label>
                                             </li>
                                         ))}
@@ -328,7 +387,15 @@ export default function DocumentsIndex({
 
                 {can.write ? (
                     <Panel className="p-4">
-                        <h2 className="text-sm font-medium">Ask for a file</h2>
+                        <h2 className="text-sm font-medium">
+                            Ask from a template
+                        </h2>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            BIS CRS, for example, asks for company KYC, the
+                            product file, and the laboratory report. The same
+                            templates cover a project, a certification, or a
+                            test.
+                        </p>
                         <form
                             className="mt-3 grid gap-3 md:grid-cols-2"
                             onSubmit={create}
@@ -352,6 +419,31 @@ export default function DocumentsIndex({
                                             {customer.brand_name}
                                         </option>
                                     ))}
+                                </select>
+                            </Field>
+                            <Field label="Test">
+                                <select
+                                    className={controlClass}
+                                    value={testId}
+                                    onChange={(event) =>
+                                        setTestId(event.target.value)
+                                    }
+                                >
+                                    <option value="">Not tied to a test</option>
+                                    {tests
+                                        .filter(
+                                            (test) =>
+                                                String(test.customer_id) ===
+                                                customerId,
+                                        )
+                                        .map((test) => (
+                                            <option
+                                                key={test.id}
+                                                value={test.id}
+                                            >
+                                                {test.code}
+                                            </option>
+                                        ))}
                                 </select>
                             </Field>
                             <Field label="Certification">
@@ -389,7 +481,7 @@ export default function DocumentsIndex({
                                     ))}
                                 </select>
                             </Field>
-                            <Field label="Service">
+                            <Field label="Template">
                                 <select
                                     className={controlClass}
                                     value={scheme}
@@ -421,7 +513,7 @@ export default function DocumentsIndex({
                                     )}
                                 </select>
                             </Field>
-                            <Field label="Kind">
+                            <Field label="Template kind">
                                 <select
                                     className={controlClass}
                                     value={subtype}
@@ -447,6 +539,7 @@ export default function DocumentsIndex({
                                 <select
                                     name="project_id"
                                     className={controlClass}
+                                    defaultValue={params?.get('project') || ''}
                                 >
                                     <option value="">None</option>
                                     {projects
@@ -490,7 +583,9 @@ export default function DocumentsIndex({
                                 />
                             </Field>
                             <div className="md:col-span-2">
-                                <Button type="submit">Open request</Button>
+                                <Button type="submit">
+                                    Open the sheet and share it
+                                </Button>
                             </div>
                         </form>
                     </Panel>

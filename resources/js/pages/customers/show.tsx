@@ -934,7 +934,9 @@ export default function CustomerShow({ customer }: { customer: Customer }) {
                                     ? `/certifications/${request.certification_id}`
                                     : '/documents',
                                 title: request.title,
-                                meta: request.category ?? request.code,
+                                meta: request.items
+                                    ? `${request.items.filter((item) => item.received).length} of ${request.items.length} on the customer`
+                                    : (request.category ?? request.code),
                                 status: request.status,
                             }))}
                         />
